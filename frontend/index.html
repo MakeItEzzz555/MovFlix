@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab9 | Sequel Movies</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Sora:wght@500;600;700&family=Bebas+Neue&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="gradient-orb orb-1"></div>
+  <div class="gradient-orb orb-2"></div>
+  <div class="app-shell">
+    <header class="top-bar over-hero">
+      <div class="brand">
+        <span class="brand-mark">◎</span>
+        <div class="brand-copy">
+          <span class="brand-name">Sequel Movies</span>
+          <span class="brand-sub">Vision-first stories for bold watchers</span>
+        </div>
+      </div>
+      <nav class="nav-links">
+        <button class="nav-link" data-category="new">New Releases</button>
+        <button class="nav-link" data-category="top">Top 10</button>
+      </nav>
+      <div class="top-actions">
+        <div class="search">
+          <span class="search-icon">⌕</span>
+          <input id="searchInput" type="search" placeholder="Search titles, moods, genres" aria-label="Search movies">
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero" id="hero">
+        <div class="hero-overlay"></div>
+        <div class="hero-content">
+          <p class="eyebrow" id="hero-eyebrow">Premiere spotlight</p>
+          <h1 id="hero-title">Loading title...</h1>
+          <p class="hero-tagline" id="hero-tagline">A new wave of cinematic mood.</p>
+          <div class="hero-meta" id="hero-meta"></div>
+          <div class="hero-actions">
+            <a class="btn primary" id="hero-play" href="#" target="_blank" rel="noopener">Play</a>
+            <a class="btn ghost see-more" id="hero-trailer" href="#">
+              <img src="./assets/icons/info.png" alt="" class="icon-inline" />
+              See More
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section class="top-rated" id="top-rated">
+        <div class="section-header">
+          <div>
+            <p class="eyebrow">Peak picks</p>
+            <h2 class="title-outline">Top Rated</h2>
+            <p class="muted">Freshly ranked from the catalogue</p>
+          </div>
+          <p class="muted" id="topRatedCount">Top 10</p>
+        </div>
+        <div class="ranked-rail" id="topRatedRail"></div>
+      </section>
+
+      <section class="rail" id="new-releases">
+        <div class="section-header">
+          <div>
+            <p class="eyebrow">Fresh drops</p>
+            <h3>New Releases</h3>
+          </div>
+          <p class="muted" id="newReleaseCount">0 titles</p>
+        </div>
+        <div class="card-rail" id="newReleaseRail"></div>
+      </section>
+
+      <section class="rail">
+        <div class="section-header platform-header">
+          <div>
+            <p class="eyebrow">Series spotlight</p>
+            <h3>Series on <span id="platformLabel" class="platform-label">Netflix</span></h3>
+          </div>
+          <div class="platform-tabs" id="platformTabs"></div>
+        </div>
+        <div class="rail-shell">
+          <button class="rail-arrow rail-arrow-left" id="platformRailPrev" aria-label="Scroll left">‹</button>
+          <div class="card-rail" id="platformRail"></div>
+          <button class="rail-arrow rail-arrow-right" id="platformRailNext" aria-label="Scroll right">›</button>
+        </div>
+      </section>
+
+      <section class="grid">
+        <div class="section-header">
+          <div>
+            <p class="eyebrow">All titles</p>
+            <h3>Stream something singular</h3>
+          </div>
+          <p class="muted" id="resultsCount">0 results</p>
+        </div>
+        <div class="cards-grid" id="cardsGrid"></div>
+        <div class="status" id="statusBar"></div>
+      </section>
+    </main>
+  </div>
+
+  <div class="detail-overlay hidden" id="detailOverlay">
+    <div class="overlay-body overlay-scroll">
+      <button class="overlay-back" id="overlayClose">← Back</button>
+      <div class="overlay-hero" id="overlayHero">
+        <button id="overlayTrailerMuteBtn" class="trailer-mute-btn" type="button" aria-label="Unmute trailer" aria-pressed="false"></button>
+        <div class="overlay-hero-backdrop" id="overlayHeroBackdrop" aria-hidden="true"></div>
+        <div class="overlay-hero-media" id="overlayHeroMedia" aria-hidden="true"></div>
+        <div class="overlay-meta-block overlay-hero-content">
+          <p class="eyebrow" id="overlayEyebrow">Now streaming</p>
+          <div id="overlayTitle" class="overlay-title-block">
+            <h2>Loading...</h2>
+          </div>
+          <div id="overlayMeta" class="pill-row"></div>
+          <div id="overlayTags" class="overlay-tags"></div>
+          <div class="overlay-actions">
+            <a class="btn primary" id="overlayPlay" href="#">Play</a>
+            <button class="btn ghost" id="overlayEpisodesBtn">Episodes</button>
+            <button class="btn ghost" id="overlayCastBtn">Casting</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overlay-section" id="overlaySummarySection">
+        <div class="section-header">
+          <h3>Summary</h3>
+        </div>
+        <p class="overlay-summary" id="overlaySummary"></p>
+      </div>
+
+        <div class="overlay-section overlay-player-section" id="overlayPlayerSection">
+          <div class="section-header">
+            <h3>Now Playing</h3>
+          </div>
+          <div class="server-switch" id="serverSwitch">
+            <button type="button" class="server-btn active" data-server="vidsrc">VidSrc</button>
+            <button type="button" class="server-btn" data-server="autoembed">AutoEmbed</button>
+            <button type="button" class="server-btn" data-server="twoembed">2Embed</button>
+          </div>
+          <div class="overlay-video">
+            <iframe id="overlayIframe" src="" allow="autoplay; fullscreen" allowfullscreen></iframe>
+            <button class="overlay-iframe-play" id="overlayIframePlay">Play</button>
+            <button class="overlay-mute" id="overlayMute">
+              <img src="./assets/icons/mute.png" alt="Mute toggle">
+          </button>
+        </div>
+      </div>
+
+      <div class="overlay-section" id="overlayEpisodesSection">
+        <div class="section-header">
+          <h3>Episodes</h3>
+        </div>
+        <div class="episode-controls">
+          <select id="overlaySeasonSelect" class="episode-select">
+          </select>
+          <div class="episode-search">
+            <input id="overlayEpisodeSearch" type="text" placeholder="Search episode..." />
+          </div>
+          <button class="episode-sort" id="overlayEpisodeSort" type="button">Sort: Oldest → Newest</button>
+        </div>
+        <div id="overlayEpisodesList" class="episode-list"></div>
+      </div>
+
+      <div class="overlay-section" id="overlayCastSection">
+        <div class="section-header">
+          <h3>Casting</h3>
+        </div>
+        <div id="overlayCastList" class="cast-grid"></div>
+      </div>
+
+      <div class="overlay-section" id="overlaySimilarSection">
+        <div class="section-header">
+          <h3>You may also like</h3>
+        </div>
+        <div id="overlaySimilarList" class="similar-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/animejs@3.2.1/lib/anime.min.js"></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>

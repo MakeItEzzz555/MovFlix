@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Browse TV Series | movFlix</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/movFlix/frontend/styles.css">
+  <link rel="stylesheet" href="../browse.css">
+</head>
+<body>
+  <div class="browse-shell">
+    <header class="top-bar over-hero">
+      <div class="brand">
+        <span class="brand-mark">◎</span>
+        <div class="brand-copy">
+          <span class="brand-name">Sequel Movies</span>
+          <span class="brand-sub">Vision-first stories for bold watchers</span>
+        </div>
+      </div>
+      <nav class="nav-links">
+        <a class="nav-link home-link" data-nav-home>Home</a>
+        <a class="nav-link" data-nav-movies>Movies</a>
+        <a class="nav-link" data-nav-series>TV Series</a>
+        <a class="nav-link" href="/movFlix/frontend/index.html#top-rated">Top 10</a>
+      </nav>
+      <div class="top-actions">
+        <div class="search">
+          <span class="search-icon">⌕</span>
+          <input id="browseSearch" type="search" placeholder="Search titles, moods, genres" aria-label="Search TV series">
+        </div>
+      </div>
+    </header>
+
+    <section class="browse-hero">
+      <p class="eyebrow">Collection</p>
+      <h1 class="browse-heading" data-page-title>Browse TV Series</h1>
+      <p class="browse-subtitle" data-page-subtitle>Discover everything playing right now.</p>
+    </section>
+
+    <section class="filter-rail">
+      <div class="platform-row" id="platformTabs"></div>
+      <div class="filter-chip-row" id="filterRail"></div>
+    </section>
+
+    <section class="grid-header">
+      <h1 id="platformHeading">Series on All Platforms</h1>
+      <span id="resultCount">0 series</span>
+      <span id="statusText"></span>
+    </section>
+
+    <section class="poster-grid" id="posterGrid"></section>
+
+    <div class="load-indicator hidden" id="loadMoreIndicator">
+      <span class="spinner"></span>
+      <span>Loading more titles...</span>
+    </div>
+
+    <div class="sentinel" id="scrollSentinel" aria-hidden="true"></div>
+  </div>
+
+  <button class="scroll-top-btn hidden" id="scrollTopBtn" aria-label="Back to top">↑</button>
+
+  <div class="detail-overlay hidden" id="detailOverlay">
+    <div class="overlay-body overlay-scroll">
+      <button class="overlay-back" id="overlayClose">← Back</button>
+      <div class="overlay-hero" id="overlayHero">
+        <button id="overlayTrailerMuteBtn" class="trailer-mute-btn" type="button" aria-label="Unmute trailer" aria-pressed="false"></button>
+        <div class="overlay-hero-backdrop" id="overlayHeroBackdrop" aria-hidden="true"></div>
+        <div class="overlay-hero-media" id="overlayHeroMedia" aria-hidden="true"></div>
+        <div class="overlay-meta-block overlay-hero-content">
+          <p class="eyebrow" id="overlayEyebrow">Now streaming</p>
+          <div id="overlayTitle" class="overlay-title-block">
+            <h2>Loading...</h2>
+          </div>
+          <div id="overlayMeta" class="pill-row"></div>
+          <div id="overlayTags" class="overlay-tags"></div>
+          <div class="overlay-actions">
+            <a class="btn primary" id="overlayPlay" href="#">Play</a>
+            <button class="btn ghost" id="overlayEpisodesBtn">Episodes</button>
+            <button class="btn ghost" id="overlayCastBtn">Casting</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overlay-section" id="overlaySummarySection">
+        <div class="section-header">
+          <h3>Summary</h3>
+        </div>
+        <p class="overlay-summary" id="overlaySummary"></p>
+      </div>
+
+      <div class="overlay-section overlay-player-section" id="overlayPlayerSection">
+        <div class="section-header">
+          <h3>Now Playing</h3>
+        </div>
+        <div class="server-switch" id="serverSwitch">
+          <button type="button" class="server-btn active" data-server="vidsrc">VidSrc</button>
+          <button type="button" class="server-btn" data-server="autoembed">AutoEmbed</button>
+          <button type="button" class="server-btn" data-server="twoembed">2Embed</button>
+        </div>
+        <div class="overlay-video">
+          <iframe id="overlayIframe" src="" allow="autoplay; fullscreen" allowfullscreen></iframe>
+          <button class="overlay-iframe-play" id="overlayIframePlay">Play</button>
+          <button class="overlay-mute" id="overlayMute">
+            <img src="/movFlix/frontend/assets/icons/mute.png" alt="Mute toggle">
+          </button>
+        </div>
+      </div>
+
+      <div class="overlay-section" id="overlayEpisodesSection">
+        <div class="section-header">
+          <h3>Episodes</h3>
+        </div>
+        <div class="episode-controls">
+          <select id="overlaySeasonSelect" class="episode-select">
+          </select>
+          <div class="episode-search">
+            <input id="overlayEpisodeSearch" type="text" placeholder="Search episode..." />
+          </div>
+          <button class="episode-sort" id="overlayEpisodeSort" type="button">Sort: Oldest → Newest</button>
+        </div>
+        <div id="overlayEpisodesList" class="episode-list"></div>
+      </div>
+
+      <div class="overlay-section" id="overlayCastSection">
+        <div class="section-header">
+          <h3>Casting</h3>
+        </div>
+        <div id="overlayCastList" class="cast-grid"></div>
+      </div>
+
+      <div class="overlay-section" id="overlaySimilarSection">
+        <div class="section-header">
+          <h3>You may also like</h3>
+        </div>
+        <div id="overlaySimilarList" class="similar-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.BROWSE_MODE = 'tv';
+  </script>
+  <script src="../../app.js" defer></script>
+  <script src="../browse.js" defer></script>
+</body>
+</html>
