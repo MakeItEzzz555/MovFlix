@@ -1,0 +1,13 @@
+# Keep secrets, server-side code and the cache out of reach of the browser.
+# (Apache / XAMPP / MAMP. On nginx, deny the same paths in the server block.)
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule (^|/)\.cache(/|$) - [F,L]
+  RewriteRule (^|/)lib(/|$) - [F,L]
+</IfModule>
+
+<FilesMatch "^(apiKeys.*\.json|.*\.tmp)$">
+  Require all denied
+</FilesMatch>

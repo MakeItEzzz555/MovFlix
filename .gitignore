@@ -5,3 +5,8 @@ backend/api/apiKeys.json
 dist/
 build/
 .DS_Store
+
+# Server-side TMDB cache
+backend/.cache/*
+!backend/.cache/.htaccess
+backend/api/.cache/

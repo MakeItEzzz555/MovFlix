@@ -1,167 +1,135 @@
 <?php
 declare(strict_types=1);
 
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, OPTIONS');
-header('Content-Type: application/json; charset=utf-8');
+/**
+ * Title detail used by the overlay (after a card is clicked).
+ *
+ * GET params:
+ *   id    TMDB id (required)
+ *   type  movie | tv (default movie)
+ *   lite  1 = only the fields the hero banner needs (title, logo, images); skips episodes
+ *
+ * The TMDB detail call is shared between lite and full mode, so a hero logo lookup also
+ * warms the cache for the overlay. TV seasons are fetched in parallel and cached per season.
+ */
 
-ini_set('serialize_precision', '-1');
-ini_set('precision', '14');
+require __DIR__ . '/../lib/tmdb.php';
 
-const TMDB_BASE = 'https://api.themoviedb.org/3';
-const POSTER_SIZE = 'w500';
-const BACKDROP_SIZE = 'w1280';
-const PROFILE_SIZE = 'w185';
+api_bootstrap();
 
-$keys = loadApiKeys(__DIR__ . '/apiKeys.json');
-$apiKey = $keys['apiKey'] ?? $keys['api-key'] ?? null;
-$accessToken = $keys['accessToken'] ?? $keys['access-token'] ?? null;
+const MAX_SEASONS = 30;
 
-if (!$accessToken && !$apiKey) {
-    respondError(500, 'TMDB credentials missing in api/apiKeys.json');
-}
+$tmdbId = query_int('id', 0, 0, PHP_INT_MAX);
+$mediaType = strtolower(query_string('type', 'movie')) === 'tv' ? 'tv' : 'movie';
+$lite = query_string('lite') === '1';
 
-$tmdbId = isset($_GET['id']) ? (int) $_GET['id'] : null;
-$mediaType = isset($_GET['type']) && strtolower((string) $_GET['type']) === 'tv' ? 'tv' : 'movie';
-
-if (!$tmdbId) {
-    respondError(400, 'Missing required id parameter (TMDB ID).');
+if ($tmdbId <= 0) {
+    respond_error(400, 'Missing required id parameter (TMDB ID).');
 }
 
 try {
-    $detail = fetchDetails($tmdbId, $mediaType, $accessToken, $apiKey);
-    $episodes = $mediaType === 'tv'
-        ? fetchAllEpisodes($tmdbId, $detail, $accessToken, $apiKey)
-        : [];
+    $cacheKey = 'title:' . json_encode([$mediaType, $tmdbId, $lite]);
+    $payload = cache_remember('responses', $cacheKey, $lite ? 6 * 3600 : 3 * 3600, function () use ($tmdbId, $mediaType, $lite): array {
+        $detail = tmdb_get("/{$mediaType}/{$tmdbId}", [
+            'append_to_response' => 'credits,recommendations,videos,images',
+            'language' => 'en-US',
+            'include_image_language' => 'en,null',
+        ]);
 
-    $normalized = normalizeDetail($detail, $episodes, $mediaType, $tmdbId);
+        $data = $lite
+            ? normalize_lite($detail, $mediaType, $tmdbId)
+            : normalize_detail($detail, $mediaType === 'tv' ? fetch_all_episodes($tmdbId, $detail) : [], $mediaType, $tmdbId);
 
-    echo json_encode(
-        [
+        return [
             'meta' => [
                 'source' => 'tmdb',
                 'mediaType' => $mediaType,
                 'id' => $tmdbId,
+                'lite' => $lite,
                 'updated' => date(DATE_ATOM),
             ],
-            'data' => $normalized,
-        ],
-        JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT
-    );
+            'data' => $data,
+        ];
+    });
 } catch (RuntimeException $e) {
-    respondError(500, $e->getMessage());
+    respond_error(502, 'Unable to load this title right now.');
 }
 
+respond_json($payload, 3600, 86400);
+
+/* ------------------------------------------------------------------ */
+
 /**
- * Load API credentials from disk.
+ * Fetch every regular season (specials skipped) in parallel.
  */
-function loadApiKeys(string $path): array
+function fetch_all_episodes(int $id, array $detail): array
 {
-    if (!is_file($path)) {
+    $numbers = [];
+    foreach ($detail['seasons'] ?? [] as $season) {
+        $num = (int) ($season['season_number'] ?? 0);
+        if ($num >= 1) {
+            $numbers[$num] = true;
+        }
+    }
+    $numbers = array_keys($numbers);
+    sort($numbers, SORT_NUMERIC);
+    $numbers = array_slice($numbers, 0, MAX_SEASONS);
+    if (!$numbers) {
         return [];
     }
 
-    $raw = file_get_contents($path);
-    if ($raw === false) {
-        return [];
+    $requests = [];
+    foreach ($numbers as $num) {
+        $requests[$num] = ["/tv/{$id}/season/{$num}", ['language' => 'en-US']];
     }
 
-    $data = json_decode($raw, true);
-    if (json_last_error() !== JSON_ERROR_NONE) {
-        respondError(500, 'Invalid JSON in apiKeys.json');
-    }
-
-    if (array_keys($data) === range(0, count($data) - 1)) {
-        $data = $data[0] ?? [];
-    }
-
-    return is_array($data) ? $data : [];
-}
-
-/**
- * Fetch core detail + recommendations + credits in one shot.
- */
-function fetchDetails(int $id, string $type, ?string $accessToken, ?string $apiKey): array
-{
-    $endpoint = $type === 'tv' ? "/tv/{$id}" : "/movie/{$id}";
-
-    return tmdbRequest(
-        $endpoint,
-        $accessToken,
-        $apiKey,
-        [
-            'append_to_response' => 'credits,recommendations,videos,images',
-            'language' => 'en-US',
-            'include_image_language' => 'en,null',
-        ]
-    );
-}
-
-/**
- * Fetch episodes for a given season.
- */
-function fetchSeasonEpisodes(int $id, int $season, ?string $accessToken, ?string $apiKey): array
-{
-    $payload = tmdbRequest(
-        "/tv/{$id}/season/{$season}",
-        $accessToken,
-        $apiKey,
-        ['language' => 'en-US']
-    );
-
-    return $payload['episodes'] ?? [];
-}
-
-/**
- * Fetch episodes for all seasons available in the detail payload.
- * Caps at 25 seasons to prevent runaway calls on mis-tagged data.
- */
-function fetchAllEpisodes(int $id, array $detail, ?string $accessToken, ?string $apiKey): array
-{
     $episodes = [];
-    $seasons = $detail['seasons'] ?? [];
-    $seasonNumbers = [];
-
-    foreach ($seasons as $season) {
-        if (!isset($season['season_number'])) {
-            continue;
-        }
-        $num = (int) $season['season_number'];
-        // skip specials (0) to keep UX clean
-        if ($num < 1) {
-            continue;
-        }
-        $seasonNumbers[] = $num;
-    }
-
-    $seasonNumbers = array_values(array_unique($seasonNumbers));
-    sort($seasonNumbers, SORT_NUMERIC);
-    $seasonNumbers = array_slice($seasonNumbers, 0, 25);
-
-    foreach ($seasonNumbers as $seasonNumber) {
-        $seasonEpisodes = fetchSeasonEpisodes($id, $seasonNumber, $accessToken, $apiKey);
-        foreach ($seasonEpisodes as $episode) {
+    foreach (tmdb_get_many($requests) as $season) {
+        foreach ($season['episodes'] ?? [] as $episode) {
             $episodes[] = $episode;
         }
     }
-
     return $episodes;
 }
 
-/**
- * Normalize detail + ancillary data.
- */
-function normalizeDetail(array $detail, array $episodes, string $mediaType, int $tmdbId): array
+function detail_title(array $detail, string $mediaType): string
 {
-    $title = $mediaType === 'tv'
+    return $mediaType === 'tv'
         ? ($detail['name'] ?? $detail['original_name'] ?? 'Untitled')
         : ($detail['title'] ?? $detail['original_title'] ?? 'Untitled');
+}
 
-    $releaseDate = $mediaType === 'tv'
-        ? ($detail['first_air_date'] ?? null)
-        : ($detail['release_date'] ?? null);
+function detail_logo(array $detail): ?string
+{
+    $fallback = null;
+    foreach ($detail['images']['logos'] ?? [] as $img) {
+        if (empty($img['file_path'])) {
+            continue;
+        }
+        if (($img['iso_639_1'] ?? null) === 'en') {
+            return tmdb_image($img['file_path'], LOGO_SIZE);
+        }
+        $fallback ??= tmdb_image($img['file_path'], LOGO_SIZE);
+    }
+    return $fallback;
+}
 
-    $releaseYear = $releaseDate ? (int) date('Y', strtotime((string) $releaseDate)) : null;
+function normalize_lite(array $detail, string $mediaType, int $tmdbId): array
+{
+    $poster = tmdb_image($detail['poster_path'] ?? null, POSTER_SIZE);
+    return [
+        'tmdbId' => $tmdbId,
+        'mediaType' => $mediaType,
+        'title' => detail_title($detail, $mediaType),
+        'logo' => detail_logo($detail),
+        'poster' => $poster,
+        'backdrop' => tmdb_image($detail['backdrop_path'] ?? null, BACKDROP_SIZE) ?? $poster,
+    ];
+}
+
+function normalize_detail(array $detail, array $episodes, string $mediaType, int $tmdbId): array
+{
+    $year = tmdb_year($mediaType === 'tv' ? ($detail['first_air_date'] ?? null) : ($detail['release_date'] ?? null));
     $rating = isset($detail['vote_average']) ? round((float) $detail['vote_average'], 1) : null;
 
     $genres = [];
@@ -171,8 +139,7 @@ function normalizeDetail(array $detail, array $episodes, string $mediaType, int 
         }
     }
 
-    $poster = buildImageUrl($detail['poster_path'] ?? null, POSTER_SIZE);
-    $backdrop = buildImageUrl($detail['backdrop_path'] ?? null, BACKDROP_SIZE) ?? $poster;
+    $poster = tmdb_image($detail['poster_path'] ?? null, POSTER_SIZE);
 
     $cast = [];
     foreach (array_slice($detail['credits']['cast'] ?? [], 0, 12) as $member) {
@@ -182,26 +149,21 @@ function normalizeDetail(array $detail, array $episodes, string $mediaType, int 
         $cast[] = [
             'name' => $member['name'],
             'character' => $member['character'] ?? '',
-            'photo' => buildImageUrl($member['profile_path'] ?? null, PROFILE_SIZE),
+            'photo' => tmdb_image($member['profile_path'] ?? null, PROFILE_SIZE),
         ];
     }
 
     $recommendations = [];
     foreach (array_slice($detail['recommendations']['results'] ?? [], 0, 10) as $rec) {
-        $recId = $rec['id'] ?? null;
-        if (!$recId) {
+        if (empty($rec['id'])) {
             continue;
         }
-        $recTitle = $rec['title'] ?? $rec['name'] ?? $rec['original_name'] ?? $rec['original_title'] ?? 'Untitled';
-        $recPoster = buildImageUrl($rec['poster_path'] ?? null, POSTER_SIZE);
-        $recType = $rec['media_type'] ?? $mediaType; // fall back to current type
-        $recRating = isset($rec['vote_average']) ? round((float) $rec['vote_average'], 1) : null;
         $recommendations[] = [
-            'tmdbId' => (int) $recId,
-            'mediaType' => $recType,
-            'title' => $recTitle,
-            'poster' => $recPoster,
-            'rating' => $recRating,
+            'tmdbId' => (int) $rec['id'],
+            'mediaType' => $rec['media_type'] ?? $mediaType,
+            'title' => $rec['title'] ?? $rec['name'] ?? $rec['original_name'] ?? $rec['original_title'] ?? 'Untitled',
+            'poster' => tmdb_image($rec['poster_path'] ?? null, POSTER_SIZE),
+            'rating' => isset($rec['vote_average']) ? round((float) $rec['vote_average'], 1) : null,
         ];
     }
 
@@ -212,179 +174,86 @@ function normalizeDetail(array $detail, array $episodes, string $mediaType, int 
             'seasonNumber' => $episode['season_number'] ?? null,
             'title' => $episode['name'] ?? '',
             'overview' => $episode['overview'] ?? '',
-            'still' => buildImageUrl($episode['still_path'] ?? null, BACKDROP_SIZE),
+            // Episode thumbnails render small; w300 is ~5x lighter than w1280.
+            'still' => tmdb_image($episode['still_path'] ?? null, 'w300'),
             'runtime' => $episode['runtime'] ?? null,
         ];
     }
 
-    $runtime = null;
-    if ($mediaType === 'movie') {
-        $runtime = isset($detail['runtime']) ? (int) $detail['runtime'] : null;
-    } else {
-        $runtime = !empty($detail['episode_run_time'][0]) ? (int) $detail['episode_run_time'][0] : null;
-    }
+    $runtime = $mediaType === 'movie'
+        ? (isset($detail['runtime']) ? (int) $detail['runtime'] : null)
+        : (!empty($detail['episode_run_time'][0]) ? (int) $detail['episode_run_time'][0] : null);
 
-    $trailer = buildTrailerEmbed($detail['videos']['results'] ?? []);
-
-    $logo = null;
-    foreach ($detail['images']['logos'] ?? [] as $img) {
-        if (!empty($img['file_path'])) {
-            $logo = buildImageUrl($img['file_path'], 'w500');
-            break;
+    // Only YouTube videos are playable in the overlay; keep just the fields the UI reads.
+    $videos = [];
+    foreach ($detail['videos']['results'] ?? [] as $video) {
+        if (strtolower((string) ($video['site'] ?? '')) !== 'youtube' || empty($video['key'])) {
+            continue;
         }
+        $videos[] = [
+            'key' => $video['key'],
+            'site' => 'YouTube',
+            'type' => $video['type'] ?? '',
+            'name' => $video['name'] ?? '',
+            'official' => (bool) ($video['official'] ?? false),
+            'published_at' => $video['published_at'] ?? null,
+        ];
     }
-
-    $streamUrl = $mediaType === 'tv'
-        ? "https://vidsrc.lol/embed/tv/{$tmdbId}/1/1"
-        : "https://vidsrc.lol/embed/movie/{$tmdbId}";
+    $trailer = build_trailer_embed($videos);
 
     return [
         'tmdbId' => $tmdbId,
         'mediaType' => $mediaType,
-        'title' => $title,
+        'title' => detail_title($detail, $mediaType),
         'description' => $detail['overview'] ?? '',
-        'year' => $releaseYear,
+        'year' => $year,
         'rating' => $rating,
         'runtime' => $runtime,
         'genres' => $genres,
         'poster' => $poster,
-        'backdrop' => $backdrop,
-        'streamUrl' => $streamUrl,
+        'backdrop' => tmdb_image($detail['backdrop_path'] ?? null, BACKDROP_SIZE) ?? $poster,
+        'streamUrl' => $mediaType === 'tv'
+            ? "https://vidsrc.lol/embed/tv/{$tmdbId}/1/1"
+            : "https://vidsrc.lol/embed/movie/{$tmdbId}",
         'trailerEmbed' => $trailer['embed'] ?? null,
         'trailerThumb' => $trailer['thumb'] ?? null,
         'trailerKey' => $trailer['key'] ?? null,
-        'logo' => $logo,
+        'logo' => detail_logo($detail),
         'featured' => $rating !== null && $rating >= 7.5,
-        'isNew' => $releaseYear !== null && $releaseYear >= ((int) date('Y') - 2),
+        'isNew' => $year !== null && $year >= ((int) date('Y') - 2),
         'cast' => $cast,
         'episodes' => $episodeList,
         'recommendations' => $recommendations,
-        'videos' => $detail['videos']['results'] ?? [],
+        'videos' => $videos,
     ];
 }
 
 /**
- * Pick the best available YouTube trailer/teaser, favoring trailers then recency.
+ * Pick the best YouTube video: trailer > teaser > featurette > clip, newest first.
+ * The origin param is added on the client, so the cached payload is host-independent.
  */
-function buildTrailerEmbed(array $videos): ?array
+function build_trailer_embed(array $videos): ?array
 {
-    if (empty($videos)) {
+    if (!$videos) {
         return null;
     }
-
-    $preferredOrder = ['trailer', 'teaser', 'featurette', 'clip'];
-
-    $candidates = array_values(array_filter($videos, function (array $video): bool {
-        return strtolower((string) ($video['site'] ?? '')) === 'youtube' && !empty($video['key']);
-    }));
-
-    if (!$candidates) {
-        return null;
-    }
-
-    usort($candidates, function (array $a, array $b) use ($preferredOrder): int {
-        $typeA = array_search(strtolower((string) ($a['type'] ?? '')), $preferredOrder, true);
-        $typeB = array_search(strtolower((string) ($b['type'] ?? '')), $preferredOrder, true);
-        $typeA = $typeA === false ? PHP_INT_MAX : $typeA;
-        $typeB = $typeB === false ? PHP_INT_MAX : $typeB;
-
-        if ($typeA !== $typeB) {
-            return $typeA <=> $typeB;
+    $order = ['trailer', 'teaser', 'featurette', 'clip'];
+    usort($videos, function (array $a, array $b) use ($order): int {
+        $rankA = array_search(strtolower($a['type']), $order, true);
+        $rankB = array_search(strtolower($b['type']), $order, true);
+        $rankA = $rankA === false ? PHP_INT_MAX : $rankA;
+        $rankB = $rankB === false ? PHP_INT_MAX : $rankB;
+        if ($rankA !== $rankB) {
+            return $rankA <=> $rankB;
         }
-
-        $dateA = isset($a['published_at']) ? strtotime($a['published_at']) : 0;
-        $dateB = isset($b['published_at']) ? strtotime($b['published_at']) : 0;
-
-        return $dateB <=> $dateA; // newer first
+        return strcmp((string) $b['published_at'], (string) $a['published_at']);
     });
 
-    $best = $candidates[0] ?? null;
-    if (!$best || empty($best['key'])) {
-        return null;
-    }
-
-    $key = $best['key'];
-    $origin = isset($_SERVER['HTTP_HOST']) ? 'https://' . $_SERVER['HTTP_HOST'] : '';
-    $embed = 'https://www.youtube.com/embed/' . $key . '?autoplay=1&mute=1&controls=0&rel=0&showinfo=0&loop=1&playlist=' . $key . '&playsinline=1&modestbranding=1&enablejsapi=1';
-    if ($origin) {
-        $embed .= '&origin=' . urlencode($origin);
-    }
-    $thumb = 'https://img.youtube.com/vi/' . $key . '/maxresdefault.jpg';
-
+    $key = $videos[0]['key'];
     return [
-        'embed' => $embed,
-        'thumb' => $thumb,
+        'embed' => 'https://www.youtube.com/embed/' . $key
+            . '?autoplay=1&mute=1&controls=0&rel=0&loop=1&playlist=' . $key . '&playsinline=1&enablejsapi=1',
+        'thumb' => 'https://img.youtube.com/vi/' . $key . '/maxresdefault.jpg',
         'key' => $key,
     ];
-}
-
-/**
- * Build a full TMDB image URL for the given size.
- */
-function buildImageUrl(?string $path, string $size): ?string
-{
-    if (!$path) {
-        return null;
-    }
-
-    return "https://image.tmdb.org/t/p/{$size}{$path}";
-}
-
-/**
- * Execute a TMDB API request and return the decoded JSON.
- */
-function tmdbRequest(string $endpoint, ?string $accessToken, ?string $apiKey, array $params = []): array
-{
-    $url = TMDB_BASE . $endpoint;
-
-    if (!$accessToken && $apiKey) {
-        $params['api_key'] = $apiKey;
-    }
-
-    if ($params) {
-        $url .= '?' . http_build_query($params);
-    }
-
-    $headers = ['Accept: application/json'];
-    if ($accessToken) {
-        $headers[] = 'Authorization: Bearer ' . $accessToken;
-    }
-
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_HTTPHEADER => $headers,
-        CURLOPT_TIMEOUT => 15,
-    ]);
-
-    $response = curl_exec($ch);
-    if ($response === false) {
-        $error = curl_error($ch);
-        curl_close($ch);
-        throw new RuntimeException('TMDB request failed: ' . $error);
-    }
-
-    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-
-    if ($status < 200 || $status >= 300) {
-        throw new RuntimeException("TMDB responded with status {$status}");
-    }
-
-    $decoded = json_decode($response, true);
-    if (json_last_error() !== JSON_ERROR_NONE) {
-        throw new RuntimeException('Unable to parse TMDB response: ' . json_last_error_msg());
-    }
-
-    return $decoded;
-}
-
-/**
- * Emit a JSON error and exit.
- */
-function respondError(int $code, string $message): void
-{
-    http_response_code($code);
-    echo json_encode(['error' => $message], JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
-    exit;
 }
