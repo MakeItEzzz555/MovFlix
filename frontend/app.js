@@ -1234,24 +1234,51 @@ const closeOverlay = ({ skipHistory = false } = {}) => {
 
 const renderOverlay = (detail) => {
   if (!detail) return;
-  overlayState.episodeFilters = { season: 'all', query: '', sort: 'asc' };
+  // Series open on their first regular season instead of "All seasons"; renderEpisodes resolves it.
+  overlayState.episodeFilters = { season: 'first', query: '', sort: 'asc' };
 
-  const genres = (detail.genres || []).slice(0, 4).map((g) => `<span class="pill muted">${g}</span>`).join('');
+  const esc = (value) =>
+    String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const isTvTitle = (detail.mediaType || '').toLowerCase() === 'tv';
+  const ratingValue = Number(detail.rating);
+  const runtimeLabel =
+    detail.runtime && !isTvTitle
+      ? detail.runtime >= 60
+        ? `${Math.floor(detail.runtime / 60)}h ${detail.runtime % 60}m`
+        : `${detail.runtime}m`
+      : null;
+  const seasonCount = isTvTitle
+    ? new Set((detail.episodes || []).map((ep) => ep.seasonNumber).filter((n) => n > 0)).size
+    : 0;
   const metaBits = [
-    detail.year ? `<span class="pill">${detail.year}</span>` : null,
-    detail.rating ? `<span class="pill">★ ${detail.rating.toFixed(1)}</span>` : null,
-    detail.runtime ? `<span class="pill muted">${detail.runtime} min</span>` : null,
-    (detail.mediaType || '').toUpperCase() ? `<span class="pill muted">${(detail.mediaType || '').toUpperCase()}</span>` : null,
+    ratingValue > 0
+      ? `<span class="card-hero-rating"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>${ratingValue.toFixed(1)}</span>`
+      : null,
+    detail.year ? `<span>${esc(detail.year)}</span>` : null,
+    isTvTitle
+      ? `<span>${seasonCount > 1 ? `${seasonCount} seasons` : seasonCount === 1 ? '1 season' : 'Series'}</span>`
+      : `<span>Movie</span>`,
+    runtimeLabel ? `<span>${runtimeLabel}</span>` : null,
   ]
     .filter(Boolean)
+    .join('<span class="card-hero-dot" aria-hidden="true"></span>');
+  const genres = (detail.genres || [])
+    .slice(0, 3)
+    .map((g) => `<span class="card-hero-genre">${esc(g)}</span>`)
     .join('');
 
   if (detail.logo && els.overlayTitle) {
     els.overlayTitle.innerHTML = `<img src="${detail.logo}" alt="${detail.title || 'Title'}" class="overlay-logo">`;
   } else {
-    els.overlayTitle.innerHTML = `<h2>${detail.title || 'Untitled'}</h2>`;
+    els.overlayTitle.innerHTML = `<h2 class="overlay-title-text">${esc(detail.title || 'Untitled')}</h2>`;
   }
   // Tagline removed from header; description is shown in summary below
+  if (els.overlayHero) {
+    // Replay the hero's one-time entrance for each title that opens.
+    els.overlayHero.classList.remove('is-entering');
+    void els.overlayHero.offsetWidth;
+    els.overlayHero.classList.add('is-entering');
+  }
   els.overlayMeta.innerHTML = metaBits;
   els.overlayTags.innerHTML = genres;
   if (els.overlayEyebrow) {
@@ -1299,12 +1326,17 @@ const renderEpisodes = (detail) => {
     els.overlayEpisodesSection.classList.add('hidden');
     return;
   }
-  overlayState.episodeFilters = overlayState.episodeFilters || { season: 'all', query: '', sort: 'asc' };
+  overlayState.episodeFilters = overlayState.episodeFilters || { season: 'first', query: '', sort: 'asc' };
 
   els.overlayEpisodesSection.classList.remove('hidden');
 
   const list = detail.episodes || [];
   const seasons = Array.from(new Set(list.map((ep) => ep.seasonNumber || 1))).sort((a, b) => a - b);
+
+  if (overlayState.episodeFilters.season === 'first') {
+    const firstSeason = seasons.includes(1) ? 1 : seasons.find((s) => s > 0) ?? seasons[0];
+    overlayState.episodeFilters.season = firstSeason !== undefined ? String(firstSeason) : 'all';
+  }
 
   if (els.overlaySeasonSelect) {
     const options = ['<option value="all">All seasons</option>'].concat(
@@ -1563,6 +1595,15 @@ const mountTrailer = (key) => {
   `;
   if (els.overlayHero) {
     els.overlayHero.classList.add('has-trailer');
+    const frame = els.overlayHeroMedia.querySelector('iframe');
+    if (frame) {
+      // Keep the backdrop on screen until the player has had a moment to start, so there is no black flash.
+      frame.addEventListener('load', () => {
+        setTimeout(() => {
+          if (frame.isConnected) els.overlayHero.classList.add('trailer-ready');
+        }, 900);
+      }, { once: true });
+    }
   }
   overlayState.trailerActive = true;
   // Re-cache/bind and re-render to ensure visibility after mount
@@ -1578,7 +1619,7 @@ const stopTrailer = () => {
     els.overlayHeroMedia.innerHTML = '';
   }
   if (els.overlayHero) {
-    els.overlayHero.classList.remove('has-trailer');
+    els.overlayHero.classList.remove('has-trailer', 'trailer-ready');
   }
   renderTrailerMuteBtn();
 };
