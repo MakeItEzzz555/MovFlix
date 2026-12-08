@@ -116,11 +116,24 @@ const bindServerSwitch = () => {
 
 const cache = {
   logos: new Map(),
+  // In-flight + resolved title detail requests, keyed by `${type}:${id}:${lite}`.
+  // Deduplicates hover prefetch, hero logo lookups and overlay opens.
+  titles: new Map(),
 };
+
+const TITLE_CACHE_LIMIT = 60;
 
 const findMovieById = (id) => {
   if (!id) return null;
-  return state.movies.find((m) => m.id === id) || state.filtered.find((m) => m.id === id);
+  const match = (m) => m.id === id;
+  return (
+    state.movies.find(match) ||
+    state.filtered.find(match) ||
+    Object.values(state.railState)
+      .map((rail) => rail.items.find(match))
+      .find(Boolean) ||
+    null
+  );
 };
 
 const platforms = [
@@ -200,6 +213,7 @@ const init = () => {
   }
   overlayState.basePath = window.location.pathname;
   attachEvents();
+  bindPrefetchOnIntent();
   bindTrailerMuteBtn();
   maybeRestoreOverlayFromUrl();
   fetchMovies();
@@ -388,7 +402,7 @@ const attachOverlayEvents = () => {
   window.addEventListener('popstate', (event) => {
     if (event.state && event.state.overlay) {
       if (event.state.tmdbId) {
-        restoreOverlayFromUrl();
+        maybeRestoreOverlayFromUrl();
       }
     } else {
       closeOverlay({ skipHistory: true });
@@ -474,9 +488,9 @@ const fetchMovies = async () => {
     setStatus('Loading the latest curation...');
     const url = apiUrl('backend/api/movies.php');
     const response = await fetch(url);
+    if (!response.ok) throw new Error(`movies.php responded ${response.status}`);
     const payload = await response.json();
     state.movies = payload.data || [];
-    assignPlatforms(state.movies);
     buildGenreChips();
     applyFilters();
     renderTopRated();
@@ -490,19 +504,78 @@ const fetchMovies = async () => {
   }
 };
 
-const fetchTitleDetails = async (tmdbId, mediaType = 'movie') => {
-  const params = new URLSearchParams({
-    id: tmdbId,
-    type: mediaType,
-  });
+const fetchTitleDetails = (tmdbId, mediaType = 'movie', { lite = false } = {}) => {
+  const type = (mediaType || 'movie').toLowerCase() === 'tv' ? 'tv' : 'movie';
+  const key = `${type}:${tmdbId}:${lite ? 1 : 0}`;
+  // A full payload also satisfies a lite request.
+  const existing = cache.titles.get(key) || (lite ? cache.titles.get(`${type}:${tmdbId}:0`) : null);
+  if (existing) return existing;
+
+  const params = new URLSearchParams({ id: tmdbId, type });
+  if (lite) params.set('lite', '1');
   const url = `${apiUrl('backend/api/title.php')}?${params.toString()}`;
-  const response = await fetch(url);
-  if (!response.ok) {
-    console.error('Overlay fetch failed:', url, response.status);
-    throw new Error('Failed to load title detail');
+  const request = fetch(url)
+    .then((response) => {
+      if (!response.ok) {
+        console.error('Title fetch failed:', url, response.status);
+        throw new Error('Failed to load title detail');
+      }
+      return response.json();
+    })
+    .catch((error) => {
+      cache.titles.delete(key); // allow a retry
+      throw error;
+    });
+
+  cache.titles.set(key, request);
+  if (cache.titles.size > TITLE_CACHE_LIMIT) {
+    cache.titles.delete(cache.titles.keys().next().value);
   }
-  return response.json();
+  return request;
 };
+
+// Warm the detail cache when the user shows intent (hover / focus / touch) on a card,
+// so the overlay opens instantly on click.
+const PREFETCH_DELAY_MS = 120;
+let prefetchTimer = null;
+
+const prefetchTitle = (tmdbId, mediaType) => {
+  if (!tmdbId) return;
+  if (navigator.connection?.saveData) return;
+  fetchTitleDetails(tmdbId, mediaType).catch(() => {});
+};
+
+const bindPrefetchOnIntent = () => {
+  const resolve = (target) => {
+    const similar = target.closest?.('[data-similar-tmdb]');
+    if (similar) return { tmdbId: similar.dataset.similarTmdb, mediaType: similar.dataset.mediaType };
+    const card = target.closest?.('[data-see-more]');
+    if (!card) return null;
+    const movie = findMovieById(card.dataset.seeMore);
+    return movie ? { tmdbId: movie.tmdbId, mediaType: movie.mediaType } : null;
+  };
+
+  document.addEventListener('pointerover', (event) => {
+    const hit = resolve(event.target);
+    clearTimeout(prefetchTimer);
+    if (!hit) return;
+    prefetchTimer = setTimeout(() => prefetchTitle(hit.tmdbId, hit.mediaType), PREFETCH_DELAY_MS);
+  });
+  document.addEventListener('focusin', (event) => {
+    const hit = resolve(event.target);
+    if (hit) prefetchTitle(hit.tmdbId, hit.mediaType);
+  });
+  document.addEventListener(
+    'touchstart',
+    (event) => {
+      const hit = resolve(event.target);
+      if (hit) prefetchTitle(hit.tmdbId, hit.mediaType);
+    },
+    { passive: true }
+  );
+};
+
+window.prefetchTitle = prefetchTitle;
 
 const fetchRemoteSearch = async (query) => {
   if (!query) return;
@@ -518,7 +591,6 @@ const fetchRemoteSearch = async (query) => {
     if (token !== state.searchRequestToken) return;
 
     const incoming = payload.data || [];
-    assignPlatforms(incoming);
     const filteredRemote = incoming.filter((item) => {
       const type = (item.mediaType || '').toLowerCase();
       if (state.activeCategory === 'movies') return type === 'movie';
@@ -563,7 +635,7 @@ const loadHeroExtras = async (movie) => {
     return;
   }
   try {
-    const payload = await fetchTitleDetails(movie.tmdbId, movie.mediaType || 'movie');
+    const payload = await fetchTitleDetails(movie.tmdbId, movie.mediaType || 'movie', { lite: true });
     const detail = payload.data;
     if (detail?.logo) {
       cache.logos.set(movie.tmdbId, detail.logo);
@@ -594,20 +666,6 @@ const buildGenreChips = () => {
   });
 };
 
-const assignPlatforms = (movies = []) => {
-  movies.forEach((movie) => {
-    if (movie.platform) return;
-    movie.platform = getPlatformFor(movie);
-  });
-};
-
-const getPlatformFor = (movie) => {
-  const base = movie.tmdbId || movie.id || 0;
-  const numeric = typeof base === 'number' ? base : base.length || 0;
-  const idx = Math.abs(numeric) % platforms.length;
-  return platforms[idx].key;
-};
-
 const normalizePlatformKey = (value) => (value || '').toString().trim().toLowerCase();
 
 const getProjectRoot = () => {
@@ -615,10 +673,10 @@ const getProjectRoot = () => {
   const parts = base.pathname.split('/').filter(Boolean);
   const frontendIdx = parts.indexOf('frontend');
   if (frontendIdx !== -1) {
-    base.pathname = '/' + parts.slice(0, frontendIdx).join('/') + '/';
+    base.pathname = ['', ...parts.slice(0, frontendIdx), ''].join('/');
     return base;
   }
-  base.pathname = '/' + parts.slice(0, Math.max(parts.length - 1, 0)).join('/') + '/';
+  base.pathname = ['', ...parts.slice(0, Math.max(parts.length - 1, 0)), ''].join('/');
   return base;
 };
 
@@ -864,7 +922,7 @@ const renderHeroTiles = (movies) => {
   const tiles = movies.slice(0, 6).map(
     (movie) => `
       <div class="hero-tile">
-        <img src="${movie.poster}" alt="${movie.title}">
+        <img src="${movie.poster}" alt="${movie.title}" loading="lazy" decoding="async">
         <div class="tile-title">${movie.title}</div>
       </div>
     `
@@ -937,11 +995,7 @@ const renderPlatformRail = async () => {
 
   const rail = getRailState(state.selectedPlatform);
 
-  if (!rail.seeded) {
-    const initial = state.movies.filter((m) => (m.platform || getPlatformFor(m)) === state.selectedPlatform);
-    rail.items = mergeUnique(rail.items, initial).slice(0, TARGET_RAIL_COUNT);
-    rail.seeded = true;
-  }
+  // Platform rails come from TMDB watch providers (real availability), not from the home feed.
 
   const applyRail = () => {
     const renderList = rail.items.slice(0, TARGET_RAIL_COUNT);
@@ -1086,7 +1140,7 @@ const createCard = (movie) => {
   return `
     <article class="movie-card" data-see-more="${movie.id}" style="--accent:${movie.tone || 'var(--accent)'}">
       <div class="thumb">
-        <img src="${movie.poster}" alt="${movie.title}">
+        <img src="${movie.poster}" alt="${movie.title}" loading="lazy" decoding="async">
         <div class="card-overlay">
           <div class="overlay-title">${movie.title}</div>
           <div class="overlay-meta-row">
@@ -1104,7 +1158,7 @@ const createRankedCard = (movie, index) => {
     <div class="ranked-item">
       <span class="rank-number">${index + 1}</span>
       <article class="ranked-card" data-see-more="${movie.id}" style="--accent:${movie.tone || 'var(--accent)'}">
-        <img src="${movie.poster}" alt="${movie.title}">
+        <img src="${movie.poster}" alt="${movie.title}" loading="lazy" decoding="async">
       </article>
     </div>
   `;
@@ -1304,7 +1358,7 @@ const renderEpisodes = (detail) => {
       (ep) => `
         <div class="episode-item" data-episode-play="1" data-season="${ep.seasonNumber || 1}" data-episode="${ep.episodeNumber || 1}">
           <div class="episode-thumb">
-            ${ep.still ? `<img src="${ep.still}" alt="${ep.title || 'Episode'}">` : '<div class="thumb-fallback">EP</div>'}
+            ${ep.still ? `<img src="${ep.still}" alt="${ep.title || 'Episode'}" loading="lazy" decoding="async">` : '<div class="thumb-fallback">EP</div>'}
           </div>
           <div class="episode-copy">
             <div class="episode-title">S${ep.seasonNumber || 1} · E${ep.episodeNumber || ''} — ${ep.title || 'Episode'}</div>
@@ -1327,7 +1381,7 @@ const renderCast = (detail) => {
     .map(
       (member) => `
         <div class="cast-card">
-          ${member.photo ? `<img src="${member.photo}" alt="${member.name}">` : '<div class="avatar-fallback">🎬</div>'}
+          ${member.photo ? `<img src="${member.photo}" alt="${member.name}" loading="lazy" decoding="async">` : '<div class="avatar-fallback">🎬</div>'}
           <div class="cast-meta">
             <div class="cast-name">${member.name}</div>
             <div class="muted small">${member.character || ''}</div>
@@ -1350,7 +1404,7 @@ const renderSimilar = (detail) => {
       (rec) => `
         <article class="similar-card" data-similar-tmdb="${rec.tmdbId || ''}" data-media-type="${rec.mediaType || 'movie'}">
           <div class="thumb">
-            ${rec.poster ? `<img src="${rec.poster}" alt="${rec.title}">` : '<div class="thumb-fallback">Title</div>'}
+            ${rec.poster ? `<img src="${rec.poster}" alt="${rec.title}" loading="lazy" decoding="async">` : '<div class="thumb-fallback">Title</div>'}
             <div class="card-overlay">
               <div class="overlay-title">${rec.title}</div>
               <div class="overlay-meta-row">
@@ -1683,7 +1737,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if (isBrowse) {
     attachOverlayEvents();
-    restoreOverlayFromUrl();
+    // browse.js restores ?overlay=1 links itself; here we only add hover prefetch for links in the overlay.
+    bindPrefetchOnIntent();
   }
 });
 

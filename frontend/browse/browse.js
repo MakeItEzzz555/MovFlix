@@ -1,6 +1,5 @@
 (() => {
   const PAGE_SIZE = 24;
-  const INITIAL_LIMIT = 36; // kept for legacy but paging uses cursor now
 
   const browseKind = detectBrowseKind();
   const browseLabel = browseKind === 'tv' ? 'TV Series' : 'Movies';
@@ -377,7 +376,6 @@
       els.posterGrid.innerHTML = cards;
     }
 
-    bindBrowseCardClicks(items);
 
     if (els.resultCount) {
       const label = browseLabel.toLowerCase();
@@ -399,7 +397,7 @@
     return `
       <article class="movie-card" data-id="${item.id || ''}">
         <div class="thumb">
-          <img src="${posterSrc}" alt="${item.title || 'Untitled'}" style="background:${fallback};" onerror="this.onerror=null;this.src='${fallbackPoster}';">
+          <img src="${posterSrc}" alt="${item.title || 'Untitled'}" loading="lazy" decoding="async" style="background:${fallback};" onerror="this.onerror=null;this.src='${fallbackPoster}';">
           <div class="card-overlay">
             <div class="overlay-title">${item.title || 'Untitled'}</div>
             <div class="overlay-meta-row">
@@ -562,20 +560,21 @@
       }
       window.openOverlay(item);
     });
-  }
 
-  function bindBrowseCardClicks(items) {
-    if (!window.openOverlay || !els.posterGrid) return;
-    const cards = els.posterGrid.querySelectorAll('.movie-card');
-    cards.forEach((card) => {
-      card.addEventListener('click', () => {
-        const id = card.dataset.id;
-        const movie = items.find((m) => String(m.id) === String(id));
-        if (movie) {
-          window.openOverlay(movie);
-        }
-      });
+    // Prefetch title details on hover/focus so the overlay opens instantly on click.
+    let prefetchTimer = null;
+    const prefetchFor = (target) => {
+      const card = target.closest && target.closest('[data-id]');
+      if (!card || typeof window.prefetchTitle !== 'function') return;
+      const id = String(card.dataset.id);
+      const item = (state.titles || []).find((m) => String(m.id) === id);
+      if (item) window.prefetchTitle(item.tmdbId, item.mediaType || browseKind);
+    };
+    els.posterGrid.addEventListener('pointerover', (e) => {
+      clearTimeout(prefetchTimer);
+      prefetchTimer = setTimeout(() => prefetchFor(e.target), 120);
     });
+    els.posterGrid.addEventListener('focusin', (e) => prefetchFor(e.target));
   }
 
   function applyParamsFromUrl() {
