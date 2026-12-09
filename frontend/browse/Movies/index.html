@@ -8,7 +8,7 @@
   <link rel="dns-prefetch" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/movFlix/frontend/styles.css">
   <link rel="stylesheet" href="../browse.css">
 </head>
@@ -104,7 +104,7 @@
           <button type="button" class="server-btn" data-server="twoembed">2Embed</button>
         </div>
         <div class="overlay-video">
-          <iframe id="overlayIframe" src="" allow="autoplay; fullscreen" allowfullscreen></iframe>
+          <iframe id="overlayIframe" src="" allow="autoplay; fullscreen"></iframe>
           <button class="overlay-iframe-play" id="overlayIframePlay">Play</button>
           <button class="overlay-mute" id="overlayMute">
             <img src="/movFlix/frontend/assets/icons/mute.png" alt="Mute toggle">

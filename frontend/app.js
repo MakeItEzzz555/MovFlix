@@ -918,11 +918,18 @@ const getHeroPool = () => {
   return state.filtered.length ? state.filtered : state.movies;
 };
 
+// The API sends w500 posters; with srcset the browser takes w342 when that is sharp enough for the card.
+// sizes="auto" needs loading="lazy"; 240px is the fallback for browsers without it.
+const posterAttrs = (url) => {
+  if (!url?.includes('/t/p/w500/')) return `src="${url || ''}"`;
+  return `src="${url}" srcset="${url.replace('/t/p/w500/', '/t/p/w342/')} 342w, ${url} 500w" sizes="auto, 240px"`;
+};
+
 const renderHeroTiles = (movies) => {
   const tiles = movies.slice(0, 6).map(
     (movie) => `
       <div class="hero-tile">
-        <img src="${movie.poster}" alt="${movie.title}" loading="lazy" decoding="async">
+        <img ${posterAttrs(movie.poster)} alt="${movie.title}" loading="lazy" decoding="async">
         <div class="tile-title">${movie.title}</div>
       </div>
     `
@@ -1140,7 +1147,7 @@ const createCard = (movie) => {
   return `
     <article class="movie-card" data-see-more="${movie.id}" style="--accent:${movie.tone || 'var(--accent)'}">
       <div class="thumb">
-        <img src="${movie.poster}" alt="${movie.title}" loading="lazy" decoding="async">
+        <img ${posterAttrs(movie.poster)} alt="${movie.title}" loading="lazy" decoding="async">
         <div class="card-overlay">
           <div class="overlay-title">${movie.title}</div>
           <div class="overlay-meta-row">
@@ -1158,7 +1165,7 @@ const createRankedCard = (movie, index) => {
     <div class="ranked-item">
       <span class="rank-number">${index + 1}</span>
       <article class="ranked-card" data-see-more="${movie.id}" style="--accent:${movie.tone || 'var(--accent)'}">
-        <img src="${movie.poster}" alt="${movie.title}" loading="lazy" decoding="async">
+        <img ${posterAttrs(movie.poster)} alt="${movie.title}" loading="lazy" decoding="async">
       </article>
     </div>
   `;
@@ -1436,7 +1443,7 @@ const renderSimilar = (detail) => {
       (rec) => `
         <article class="similar-card" data-similar-tmdb="${rec.tmdbId || ''}" data-media-type="${rec.mediaType || 'movie'}">
           <div class="thumb">
-            ${rec.poster ? `<img src="${rec.poster}" alt="${rec.title}" loading="lazy" decoding="async">` : '<div class="thumb-fallback">Title</div>'}
+            ${rec.poster ? `<img ${posterAttrs(rec.poster)} alt="${rec.title}" loading="lazy" decoding="async">` : '<div class="thumb-fallback">Title</div>'}
             <div class="card-overlay">
               <div class="overlay-title">${rec.title}</div>
               <div class="overlay-meta-row">
@@ -1696,8 +1703,8 @@ const animateGrid = () => {
     targets: '.movie-card',
     translateY: [14, 0],
     opacity: [0, 1],
-    delay: anime.stagger(320, { start: 800 }),
-    duration: 3000,
+    delay: anime.stagger(40),
+    duration: 600,
     easing: 'easeOutQuad',
   });
 };

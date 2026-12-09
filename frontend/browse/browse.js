@@ -8,7 +8,7 @@
   const platforms = [
     { key: 'netflix', label: 'Netflix', color: '#e50914', fallback: 'Netflix.png', logo: 'netflix-logo.png' },
     { key: 'prime', label: 'Prime', color: '#00a8e1', fallback: 'Prime.png', logo: 'prime-logo.png' },
-    { key: 'max', label: 'Max', color: '#5a31f4', fallback: 'hbo-max-logo.png', fallbackDir: 'assets/icons/logos', logo: 'hbo-max-logo.png' },
+    { key: 'max', label: 'Max', color: '#5a31f4', fallback: 'HBO-Max-Logo.jpg', fallbackDir: 'assets/icons/logos', logo: 'hbo-max-logo.png' },
     { key: 'disney', label: 'Disney+', color: '#1f80ff', fallback: 'Prime.png', logo: 'disney.png' },
     { key: 'hulu', label: 'Hulu', color: '#1ce783', fallback: 'hulu.png', logo: 'hulu.png' },
     { key: 'appletv', label: 'AppleTV', color: '#b3b8c2', fallback: 'apple-tv.png', logo: 'Apple-TV.jpg' },
@@ -397,7 +397,7 @@
     return `
       <article class="movie-card" data-id="${item.id || ''}">
         <div class="thumb">
-          <img src="${posterSrc}" alt="${item.title || 'Untitled'}" loading="lazy" decoding="async" style="background:${fallback};" onerror="this.onerror=null;this.src='${fallbackPoster}';">
+          <img ${posterAttrs(posterSrc)} alt="${item.title || 'Untitled'}" loading="lazy" decoding="async" style="background:${fallback};" onerror="this.onerror=null;this.removeAttribute('srcset');this.src='${fallbackPoster}';">
           <div class="card-overlay">
             <div class="overlay-title">${item.title || 'Untitled'}</div>
             <div class="overlay-meta-row">
