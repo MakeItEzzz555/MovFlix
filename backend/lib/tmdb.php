@@ -82,6 +82,10 @@ function respond_json(array $payload, int $maxAge, int $staleWhileRevalidate = 0
         exit;
     }
 
+    // A long series' episode list is ~240 KB of JSON and gzips to ~80 KB; skip if PHP or the server already compresses.
+    if (!ini_get('zlib.output_compression') && function_exists('ob_gzhandler')) {
+        ob_start('ob_gzhandler');
+    }
     echo $body;
     exit;
 }
