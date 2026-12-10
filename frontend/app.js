@@ -274,13 +274,13 @@ const attachEvents = () => {
     });
   });
 
+  // The nav search opens the dedicated search page (movies and shows, live results).
   const runSearch = () => {
-  const q = (els.searchInput.value || '').toLowerCase().trim();
-  state.query = q;
-  state.searchQuery = q;
-  state.isSearchActive = q.length > 0;
-  applyFilters();
-};
+    const q = (els.searchInput.value || '').trim();
+    const url = new URL('./search/', document.baseURI);
+    if (q) url.searchParams.set('q', q);
+    window.location.href = url.toString();
+  };
 
   els.searchInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -884,6 +884,10 @@ const renderHero = (movie, isEmptySearch = false) => {
   }
 
   const heroImage = `url('${movie.backdrop || movie.poster}')`;
+  const previousHeroImage = els.hero.style.getPropertyValue('--hero-image');
+  if (previousHeroImage && previousHeroImage !== heroImage) {
+    window.MovflixMotion?.crossfadeHero(els.hero, previousHeroImage);
+  }
   els.hero.style.setProperty('--hero-image', heroImage);
   // The page backdrop is a heavily blurred copy of the hero image (ambient light behind the rows).
   if (els.ambientBackdrop) els.ambientBackdrop.style.setProperty('--hero-image', heroImage);
@@ -1735,48 +1739,13 @@ const startOverlayTrailer = async (detail, token) => {
   renderTrailerMuteBtn();
 };
 
+// Entrance motion lives in motion.css; these only (re)start it.
 const animateHero = () => {
-  if (!window.anime) return;
-  anime
-    .timeline({ easing: 'easeOutQuint' })
-    .add({
-      targets: '.hero h1',
-      translateY: [18, 0],
-      opacity: [0, 1],
-      duration: 3000,
-    })
-    .add(
-      {
-        targets: '.hero-tagline',
-        translateY: [16, 0],
-        opacity: [0, 1],
-        duration: 1400,
-      },
-      '-=900'
-    )
-    .add(
-      {
-        targets: '.hero .pill, .hero .btn, .hero-meta',
-        translateY: [14, 0],
-        opacity: [0, 1],
-        delay: anime.stagger(160),
-        duration: 1400,
-      },
-      '-=200'
-    );
+  window.MovflixMotion?.replay(document.querySelector('.hero-content'));
 };
 
-const animateGrid = () => {
-  if (!window.anime) return;
-  anime({
-    targets: '.movie-card',
-    translateY: [14, 0],
-    opacity: [0, 1],
-    delay: anime.stagger(40),
-    duration: 600,
-    easing: 'easeOutQuad',
-  });
-};
+// Grid cards animate in on insertion (card-in in motion.css), staggered by motion.js.
+const animateGrid = () => {};
 
 const debounce = (fn, wait = 200) => {
   let timeout;
@@ -1848,11 +1817,12 @@ const clearOverlayParams = () => {
 
 document.addEventListener('DOMContentLoaded', () => {
   const isHome = Boolean(document.getElementById('hero'));
-  const isBrowse = Boolean(document.getElementById('posterGrid'));
+  const hasOverlay = Boolean(document.getElementById('detailOverlay'));
   if (isHome) {
     init();
   }
-  if (isBrowse) {
+  // Browse and search pages: overlay only (their own scripts render the titles).
+  if (!isHome && hasOverlay) {
     attachOverlayEvents();
     // browse.js restores ?overlay=1 links itself; here we only add hover prefetch for links in the overlay.
     bindPrefetchOnIntent();

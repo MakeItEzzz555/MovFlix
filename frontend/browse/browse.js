@@ -499,7 +499,8 @@
     if (!els.posterGrid) return;
 
     if (!items.length) {
-      let message = '<p class="loading-state">Loading titles...</p>';
+      // Loading: poster-shaped skeletons in the real grid, so nothing jumps when titles arrive.
+      let message = Array.from({ length: 12 }, () => '<div class="skeleton skeleton-poster" aria-hidden="true"></div>').join('');
       if (error) message = '<p class="error-state">Something went wrong loading titles. Try again in a moment.</p>';
       else if (state.hasLoaded) {
         message = state.query
