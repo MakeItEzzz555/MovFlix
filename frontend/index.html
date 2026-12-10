@@ -10,6 +10,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Sora:wght@500;600;700&family=Bebas+Neue&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./motion.css">
+  <link rel="stylesheet" href="./responsive.css">
 </head>
 <body>
   <div class="ambient-backdrop" id="ambientBackdrop" aria-hidden="true"></div>
@@ -71,7 +73,7 @@
           </div>
           <p class="muted" id="topRatedCount">Top 10</p>
         </div>
-        <div class="ranked-rail" id="topRatedRail"></div>
+        <div class="ranked-rail" id="topRatedRail"><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div></div>
       </section>
 
       <section class="rail" id="new-releases">
@@ -82,7 +84,7 @@
           </div>
           <p class="muted" id="newReleaseCount">0 titles</p>
         </div>
-        <div class="card-rail" id="newReleaseRail"></div>
+        <div class="card-rail" id="newReleaseRail"><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div></div>
       </section>
 
       <section class="rail">
@@ -95,7 +97,7 @@
         </div>
         <div class="rail-shell">
           <button class="rail-arrow rail-arrow-left" id="platformRailPrev" aria-label="Scroll left">‹</button>
-          <div class="card-rail" id="platformRail"></div>
+          <div class="card-rail" id="platformRail"><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div></div>
           <button class="rail-arrow rail-arrow-right" id="platformRailNext" aria-label="Scroll right">›</button>
         </div>
       </section>
@@ -108,7 +110,7 @@
           </div>
           <p class="muted" id="resultsCount">0 results</p>
         </div>
-        <div class="cards-grid" id="cardsGrid"></div>
+        <div class="cards-grid" id="cardsGrid"><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div><div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-poster"></div></div></div>
         <div class="status" id="statusBar"></div>
       </section>
     </main>
@@ -200,10 +202,9 @@
     </div>
   </div>
 
-  <!-- async: app.js skips animations if anime has not arrived yet, so the CDN never delays the first API call -->
-  <script src="https://cdn.jsdelivr.net/npm/animejs@3.2.1/lib/anime.min.js" async></script>
   <script src="./providers.js" defer></script>
   <script src="./nav.js" defer></script>
+  <script src="./motion.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

@@ -1,0 +1,367 @@
+/* ==================================================================
+   Motion system (shared by every page).
+   Timing and easing follow the patterns studied on cinejoy.pk, applied
+   to MovFlix's own look:
+     - page navigation: cross-document View Transition, 250ms crossfade
+     - content enter: 20px rise + fade, cubic-out
+     - cards: 200ms "card-in" with a short stagger (--i, set by motion.js)
+     - hover: 500ms ease-out lift, image dims to 50% with a play button
+     - press: scale to .96 in 150ms
+     - sliding indicators: 400ms spring (overshoot)
+     - loading: skeleton pulse + shimmer
+   Everything is switched off under prefers-reduced-motion.
+   ================================================================== */
+
+:root {
+  --ease-out-cubic: cubic-bezier(0.33, 1, 0.68, 1);
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-hover: cubic-bezier(0.25, 1, 0.5, 1);
+  --dur-press: 150ms;
+  --dur-fast: 200ms;
+  --dur-hover: 400ms;
+}
+
+/* ---------- Page to page: cross-document view transition ---------- */
+
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 250ms;
+}
+
+/* The nav is the same on every page, so it stays put while the page crossfades. */
+.site-nav {
+  view-transition-name: site-nav;
+}
+
+/* ---------- Content enter ---------- */
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Sections rise in on page load, one after another. */
+.page-enter > * {
+  animation: rise-in 800ms var(--ease-out-cubic) both;
+}
+
+.page-enter > *:nth-child(2) { animation-delay: 60ms; }
+.page-enter > *:nth-child(3) { animation-delay: 100ms; }
+.page-enter > *:nth-child(4) { animation-delay: 140ms; }
+.page-enter > *:nth-child(n + 5) { animation-delay: 180ms; }
+
+/* Hero copy: replays on every slide change (motion.js restarts .is-entering). */
+.hero-content.is-entering > * {
+  animation: rise-in 500ms var(--ease-out-cubic) both;
+}
+
+.hero-content.is-entering > :nth-child(2) { animation-delay: 60ms; }
+.hero-content.is-entering > :nth-child(3) { animation-delay: 100ms; }
+.hero-content.is-entering > :nth-child(4) { animation-delay: 130ms; }
+.hero-content.is-entering > :nth-child(n + 5) { animation-delay: 160ms; }
+
+/* Previous hero image fades out over the new one (1s, linear). */
+.hero-prev {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-image: var(--hero-prev-image, none);
+  background-size: cover;
+  background-position: center top;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 72%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 72%, transparent 100%);
+  opacity: 0;
+}
+
+.hero-prev.is-fading {
+  animation: fade-out-linear 1000ms linear both;
+}
+
+@keyframes fade-out-linear {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* ---------- Cards appearing ---------- */
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.movie-card,
+.ranked-item,
+.search-card,
+.provider-tile,
+.view-all-card {
+  animation: card-in var(--dur-fast) ease-out both;
+  animation-delay: calc(var(--i, 0) * 25ms);
+}
+
+/* ---------- Card hover (pointer devices) ---------- */
+
+@media (hover: hover) and (pointer: fine) {
+  .movie-card .thumb,
+  .search-card-poster,
+  .ranked-card {
+    transition: transform 500ms ease-out, box-shadow 500ms ease-out;
+    will-change: transform;
+  }
+
+  .movie-card .thumb img,
+  .search-card-poster img,
+  .ranked-card img {
+    transition: filter 300ms var(--ease-standard), transform 500ms ease-out;
+  }
+
+  /* Centered play button that rises into place. */
+  .movie-card .thumb::after,
+  .search-card-poster::after,
+  .ranked-card::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 2;
+    width: 52px;
+    height: 52px;
+    margin: -26px 0 0 -26px;
+    border-radius: 50%;
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z' fill='%2305060b'/%3E%3C/svg%3E") 55% 50% / 22px no-repeat;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    opacity: 0;
+    transform: translateY(16px);
+    transition: opacity 300ms var(--ease-standard), transform 300ms var(--ease-standard);
+    pointer-events: none;
+  }
+
+  .movie-card:hover .thumb,
+  .search-card:hover .search-card-poster,
+  .ranked-card:hover {
+    transform: scale(1.05);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+    position: relative;
+    z-index: 5;
+  }
+
+  .movie-card:hover .thumb img,
+  .search-card:hover .search-card-poster img,
+  .ranked-card:hover img {
+    filter: brightness(0.5);
+  }
+
+  /* Cancel the older inner zoom so the whole card lifts as one piece. */
+  .movie-card .thumb:hover img {
+    transform: none;
+  }
+
+  .movie-card:hover .thumb::after,
+  .search-card:hover .search-card-poster::after,
+  .ranked-card:hover::after {
+    opacity: 1;
+    transform: none;
+  }
+
+  .movie-card .thumb:active,
+  .search-card:active .search-card-poster {
+    transform: scale(1.02);
+    transition-duration: var(--dur-press);
+  }
+}
+
+/* Rails and grids need room for the 5% lift, or it gets clipped. */
+.card-rail,
+.ranked-rail,
+.trending-rail {
+  padding-top: 12px;
+  padding-bottom: 16px;
+}
+
+/* ---------- Press feedback ---------- */
+
+.btn,
+.nav-pill-link,
+.filter-chip,
+.provider-tile,
+.type-toggle button,
+.server-btn,
+.platform-tab,
+.rail-arrow,
+.recent-chip,
+.view-all-card,
+.overlay-back,
+.episode-sort,
+.scroll-top-btn {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform, scale;
+  transition-duration: var(--dur-fast), var(--dur-fast), var(--dur-fast), var(--dur-fast), var(--dur-fast), var(--dur-press), var(--dur-press);
+  transition-timing-function: ease;
+}
+
+.btn:active,
+.nav-pill-link:active,
+.filter-chip:active,
+.type-toggle button:active,
+.server-btn:active,
+.platform-tab:active,
+.recent-chip:active,
+.view-all-card:active,
+.overlay-back:active,
+.episode-sort:active {
+  scale: 0.96;
+}
+
+.provider-tile:active .provider-tile-logo,
+.rail-arrow:active,
+.scroll-top-btn:active,
+.hero-dot:active {
+  scale: 0.9;
+}
+
+/* ---------- Sliding indicators: spring ---------- */
+
+.site-nav.nav-ready .nav-pill-indicator {
+  transition: transform 400ms var(--ease-spring), width 400ms var(--ease-spring), opacity var(--dur-fast) ease;
+}
+
+.type-toggle.is-ready .type-toggle-indicator {
+  transition: transform 400ms var(--ease-spring), width 400ms var(--ease-spring), background 400ms ease;
+}
+
+/* Active filter underline grows from the center. */
+.filter-chip {
+  position: relative;
+}
+
+/* ---------- Detail overlay ---------- */
+
+@keyframes overlay-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.detail-overlay:not(.hidden) {
+  animation: fade-in 250ms ease both;
+}
+
+.detail-overlay:not(.hidden) .overlay-body {
+  animation: overlay-rise 450ms var(--ease-out-quint) both;
+}
+
+/* ---------- Loading skeletons ---------- */
+
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+@keyframes skeleton-shimmer {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  animation: skeleton-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.05) 40%, rgba(255, 255, 255, 0.1) 50%, rgba(255, 255, 255, 0) 100%);
+  animation: skeleton-shimmer 2s linear infinite;
+}
+
+.skeleton-poster {
+  aspect-ratio: 2 / 3;
+  width: 100%;
+}
+
+.skeleton-line {
+  height: 12px;
+  margin-top: 10px;
+  border-radius: 6px;
+}
+
+.skeleton-line.short {
+  width: 45%;
+}
+
+/* Skeleton cards inside rails take the same width as real cards. */
+.card-rail > .skeleton-card,
+.ranked-rail > .skeleton-card {
+  flex: none;
+}
+
+/* ---------- Reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .movie-card:hover .thumb,
+  .search-card:hover .search-card-poster,
+  .ranked-card:hover {
+    transform: none;
+  }
+
+  .skeleton::after {
+    display: none;
+  }
+}

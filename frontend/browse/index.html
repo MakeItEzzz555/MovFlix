@@ -10,7 +10,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="../motion.css">
   <link rel="stylesheet" href="./browse.css">
+  <link rel="stylesheet" href="../responsive.css">
 </head>
 <body class="browse-page">
   <!-- Animated WebGL gradient (animated-gradient.js). Its accent follows the selected provider. -->
@@ -34,7 +36,7 @@
       </label>
     </header>
 
-  <main class="browse-shell">
+  <main class="browse-shell page-enter">
     <section class="browse-hero">
       <p class="eyebrow">Browse</p>
       <h1 class="browse-heading" data-page-title>Everything to watch</h1>
@@ -159,6 +161,7 @@
   </script>
   <script src="../providers.js" defer></script>
   <script src="../nav.js" defer></script>
+  <script src="../motion.js" defer></script>
   <script src="../animated-gradient.js" defer></script>
   <script src="../app.js" defer></script>
   <script src="./browse.js" defer></script>
