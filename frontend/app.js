@@ -61,6 +61,27 @@ const PLAY_SERVERS = {
         ? `https://www.2embed.cc/embed/tv/${id}/${season}/${episode}`
         : `https://www.2embed.cc/embed/${id}`,
   },
+  vidlink: {
+    label: 'VidLink',
+    buildUrl: ({ type, id, season, episode }) =>
+      type === 'tv'
+        ? `https://vidlink.pro/tv/${id}/${season}/${episode}`
+        : `https://vidlink.pro/movie/${id}`,
+  },
+  vidfast: {
+    label: 'VidFast',
+    buildUrl: ({ type, id, season, episode }) =>
+      type === 'tv'
+        ? `https://vidfast.vc/tv/${id}/${season}/${episode}`
+        : `https://vidfast.vc/movie/${id}`,
+  },
+  videasy: {
+    label: 'Videasy',
+    buildUrl: ({ type, id, season, episode }) =>
+      type === 'tv'
+        ? `https://player.videasy.net/tv/${id}/${season}/${episode}`
+        : `https://player.videasy.net/movie/${id}`,
+  },
 };
 
 const ICON_MUTE = '/movFlix/frontend/assets/icons/mute.png';
