@@ -291,13 +291,11 @@
   function updatePlatformHeading() {
     if (!els.platformHeading) return;
     const kind = KINDS[state.kind];
+    const provider = providerApi.find(state.activePlatform);
     if (state.query) {
-      // TMDB search can't be combined with a provider filter, so say what the results cover.
-      const scope = state.activePlatform !== 'all' ? ' (search covers every provider)' : '';
-      els.platformHeading.textContent = `${kind.label} matching “${state.query}”${scope}`;
+      els.platformHeading.textContent = `${kind.label} matching “${state.query}”${provider ? ` on ${provider.name}` : ''}`;
       return;
     }
-    const provider = providerApi.find(state.activePlatform);
     els.platformHeading.textContent = `${kind.label} on ${provider ? provider.name : 'all providers'}`;
   }
 

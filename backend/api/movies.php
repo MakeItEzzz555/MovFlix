@@ -23,6 +23,7 @@ require __DIR__ . '/../lib/tmdb.php';
 api_bootstrap();
 
 const MAX_MIXED_CURSOR = 400; // type=all merges two feeds, so cap how deep it pages
+const PROVIDER_SEARCH_PAGES = 2; // search pages per type scanned when a provider filter is active
 
 $pageSize = query_int('pageSize', 24, 1, 48);
 $cursor = query_int('cursor', 0, 0, TMDB_MAX_PAGE * TMDB_PAGE_SIZE);
@@ -60,6 +61,10 @@ respond_json($payload, 300, 1800);
 
 function build_list(string $type, string $filter, string $platform, string $search, int $pageSize, int $cursor): array
 {
+    if ($search !== '' && $platform !== 'all') {
+        return build_provider_search($type, $filter, $platform, $search, $pageSize, $cursor);
+    }
+
     $mediaTypes = $type === 'all' ? ['movie', 'tv'] : [$type];
     $end = $cursor + $pageSize;
     // A single feed only needs the pages covering [cursor, end). A merged feed needs the prefix of both.
@@ -153,7 +158,7 @@ function build_tmdb_query(string $mediaType, string $filter, string $platform, s
     $params = ['language' => 'en-US', 'include_adult' => 'false'];
 
     if ($search !== '') {
-        // Search can't combine with providers/sort; platform is ignored for search.
+        // Search can't combine with sort; a provider filter on search goes through build_provider_search().
         return ['/search/' . $mediaType, $params + ['query' => $search]];
     }
 
@@ -231,4 +236,102 @@ function normalize_type(string $type): string
         return 'tv';
     }
     return 'all';
+}
+
+/**
+ * Search limited to one provider. TMDB's search endpoint can't filter by watch provider, so
+ * this takes the first PROVIDER_SEARCH_PAGES pages of search results per media type, looks up
+ * each result's providers (/{type}/{id}/watch/providers, cached 12h, fetched in parallel) and
+ * keeps the titles streaming on the selected provider in the watch region.
+ */
+function build_provider_search(string $type, string $filter, string $platform, string $search, int $pageSize, int $cursor): array
+{
+    $mediaTypes = $type === 'all' ? ['movie', 'tv'] : [$type];
+    $region = getenv('MOVFLIX_WATCH_REGION') ?: 'US';
+    $providerIds = array_map('intval', explode('|', PLATFORM_PROVIDERS[$platform]));
+
+    if (is_genre_filter($filter)) {
+        tmdb_warm_genres($mediaTypes);
+    }
+    $requests = [];
+    foreach ($mediaTypes as $mediaType) {
+        for ($page = 1; $page <= PROVIDER_SEARCH_PAGES; $page++) {
+            $requests["{$mediaType}:{$page}"] = ['/search/' . $mediaType, [
+                'language' => 'en-US',
+                'include_adult' => 'false',
+                'query' => $search,
+                'page' => $page,
+            ]];
+        }
+    }
+    $responses = tmdb_warm_genres($mediaTypes, $requests);
+    if (count(array_filter(array_intersect_key($responses, $requests))) === 0) {
+        throw new RuntimeException('All TMDB requests failed.');
+    }
+
+    // Candidates in TMDB's relevance order, de-duplicated per type.
+    $candidates = [];
+    $providerRequests = [];
+    foreach ($mediaTypes as $mediaType) {
+        $candidates[$mediaType] = [];
+        for ($page = 1; $page <= PROVIDER_SEARCH_PAGES; $page++) {
+            $response = $responses["{$mediaType}:{$page}"] ?? null;
+            foreach ($response['results'] ?? [] as $item) {
+                if (!is_array($item) || empty($item['id']) || isset($candidates[$mediaType][$item['id']])) {
+                    continue;
+                }
+                if (is_genre_filter($filter) && !item_has_genre($item, $filter, $mediaType)) {
+                    continue;
+                }
+                $candidates[$mediaType][$item['id']] = $item;
+                $providerRequests["{$mediaType}:{$item['id']}"] = ["/{$mediaType}/{$item['id']}/watch/providers", []];
+            }
+            if (!$response || $page >= (int) ($response['total_pages'] ?? 0)) {
+                break;
+            }
+        }
+    }
+
+    $availability = $providerRequests ? tmdb_get_many($providerRequests) : [];
+
+    $feeds = [];
+    foreach ($mediaTypes as $mediaType) {
+        $feeds[$mediaType] = [];
+        foreach ($candidates[$mediaType] as $id => $item) {
+            $offers = $availability["{$mediaType}:{$id}"]['results'][$region]['flatrate'] ?? [];
+            $onPlatform = false;
+            foreach ($offers as $offer) {
+                if (in_array((int) ($offer['provider_id'] ?? 0), $providerIds, true)) {
+                    $onPlatform = true;
+                    break;
+                }
+            }
+            if ($onPlatform) {
+                $feeds[$mediaType][] = normalize_list_item($item, $mediaType, $platform);
+            }
+        }
+    }
+
+    $all = $type === 'all'
+        ? merge_feeds($feeds['movie'] ?? [], $feeds['tv'] ?? [], $filter)
+        : ($feeds[$type] ?? []);
+    $pageItems = array_slice($all, $cursor, $pageSize);
+    $end = $cursor + $pageSize;
+    $nextCursor = $end < count($all) ? $end : null;
+
+    return [
+        'meta' => [
+            'source' => 'tmdb',
+            'total' => count($all),
+            'returned' => count($pageItems),
+            'type' => $type,
+            'filter' => $filter,
+            'platform' => $platform,
+            'searchScope' => 'provider',
+            'nextCursor' => $nextCursor,
+            'hasMore' => $nextCursor !== null,
+            'updated' => date(DATE_ATOM),
+        ],
+        'data' => $pageItems,
+    ];
 }
