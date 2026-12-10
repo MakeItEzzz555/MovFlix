@@ -422,8 +422,6 @@
       setStatus('Loading titles...');
     }
 
-    const anchor = expand ? captureAnchor() : null;
-
     try {
       const url = new URL(`${bases.backendBase}/api/movies.php`, window.location.origin);
       url.searchParams.set('type', state.kind);
@@ -439,6 +437,7 @@
       if (token !== state.requestToken) return;
 
       const incoming = Array.isArray(payload.data) ? payload.data : [];
+      const previousCount = fresh ? 0 : state.titles.length;
       state.titles = fresh ? incoming : mergeResults(state.titles, incoming);
       state.hasLoaded = true;
       state.cursor = payload.meta?.nextCursor ?? null;
@@ -447,10 +446,14 @@
           ? payload.meta.hasMore
           : Boolean(state.cursor) && incoming.length > 0;
 
-      renderGrid(state.titles);
-      if (anchor) {
-        restoreAnchor(anchor);
-      } else if (fresh && window.scrollY > gridTop()) {
+      if (fresh) {
+        renderGrid(state.titles);
+      } else {
+        // Append only the new cards. The cards already on screen are not touched, so the
+        // page does not move under the reader when a new page arrives.
+        appendCards(state.titles.slice(previousCount));
+      }
+      if (fresh && window.scrollY > gridTop()) {
         // Keep the filters in view instead of jumping to the very top of the page.
         window.scrollTo({ top: gridTop(), behavior: 'auto' });
       }
@@ -510,6 +513,14 @@
 
     if (els.resultCount) {
       els.resultCount.textContent = items.length ? `${items.length} ${KINDS[state.kind].noun}` : '';
+    }
+  }
+
+  function appendCards(items) {
+    if (!els.posterGrid || !items.length) return;
+    els.posterGrid.insertAdjacentHTML('beforeend', items.map(createCardHtml).join(''));
+    if (els.resultCount) {
+      els.resultCount.textContent = `${state.titles.length} ${KINDS[state.kind].noun}`;
     }
   }
 
@@ -617,29 +628,5 @@
     if (typeof window.openOverlay === 'function') {
       window.openOverlay({ tmdbId: Number(tmdbId), mediaType });
     }
-  }
-
-  function captureAnchor() {
-    if (!els.posterGrid) return null;
-    let best = null;
-    for (const card of els.posterGrid.querySelectorAll('.movie-card')) {
-      const rect = card.getBoundingClientRect();
-      if (rect.bottom < 0 || rect.top > window.innerHeight) continue;
-      if (!best || rect.top > best.top) best = { id: card.dataset.id, top: rect.top };
-    }
-    return best;
-  }
-
-  function restoreAnchor(anchor) {
-    if (!anchor || !els.posterGrid) return;
-    const selector = `.movie-card[data-id="${CSS.escape(anchor.id)}"]`;
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        const card = els.posterGrid.querySelector(selector);
-        if (!card) return;
-        const delta = card.getBoundingClientRect().top - anchor.top;
-        if (delta) window.scrollBy(0, delta);
-      })
-    );
   }
 })();

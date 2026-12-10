@@ -652,3 +652,12 @@ a {
     transition: none;
   }
 }
+
+/* Never let the browser anchor scrolling to the loader or sentinel: when new cards are
+   appended above them it would keep the loader still and push the cards the reader was
+   looking at upward. The cards themselves stay the scroll anchor. */
+.load-indicator,
+.sentinel,
+.scroll-top-btn {
+  overflow-anchor: none;
+}
