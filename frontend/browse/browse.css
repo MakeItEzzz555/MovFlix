@@ -430,33 +430,234 @@ a {
   transform: translateY(6px);
 }
 
-@media (max-width: 1200px) {
-  .browse-top {
-    grid-template-columns: 1fr;
+/* ==================================================================
+   Browse page layout (v2): animated gradient background, type toggle,
+   provider tiles as the main filter.
+   ================================================================== */
+
+.browse-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  /* Fallback when WebGL2 is unavailable: a static glow in the same accent. */
+  background:
+    radial-gradient(60% 50% at 50% 35%, color-mix(in srgb, var(--platform-accent) 28%, transparent), transparent 70%),
+    var(--bg);
+  transition: background 0.6s ease;
+}
+
+.browse-bg.has-gradient {
+  background: var(--bg);
+}
+
+.browse-bg canvas {
+  position: absolute;
+  inset: 0;
+}
+
+/* Keeps posters and text readable over the gradient. */
+.browse-bg-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background:
+    linear-gradient(180deg, rgba(8, 10, 17, 0.1) 0%, rgba(8, 10, 17, 0.45) 45%, rgba(8, 10, 17, 0.8) 100%),
+    radial-gradient(120% 80% at 50% 0%, transparent 40%, rgba(8, 10, 17, 0.55) 100%);
+}
+
+.browse-page {
+  background: var(--bg);
+}
+
+.browse-shell {
+  position: relative;
+  z-index: 1;
+  padding-top: 0;
+}
+
+.browse-hero {
+  margin-top: 0;
+  padding: 136px 0 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.browse-hero .eyebrow {
+  color: color-mix(in srgb, var(--platform-accent) 70%, #fff);
+  transition: color 0.4s ease;
+}
+
+.browse-heading {
+  margin: 0;
+  font-size: clamp(36px, 5vw, 56px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.browse-subtitle {
+  margin: 0 0 12px;
+  max-width: 560px;
+  font-size: 16px;
+  line-height: 1.6;
+  color: rgba(244, 246, 252, 0.7);
+}
+
+/* Segmented control: All / Movies / Shows */
+.type-toggle {
+  position: relative;
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 999px;
+}
+
+.type-toggle-indicator {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: calc(100% - 8px);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--platform-accent) 55%, rgba(255, 255, 255, 0.12));
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--platform-accent) 35%, transparent);
+}
+
+.type-toggle.is-ready .type-toggle-indicator {
+  transition: transform 0.3s var(--ease-out), width 0.3s var(--ease-out), background 0.4s ease;
+}
+
+.type-toggle button {
+  position: relative;
+  z-index: 1;
+  padding: 10px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: rgba(244, 246, 252, 0.7);
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.type-toggle button:hover,
+.type-toggle button.active {
+  color: #fff;
+}
+
+.provider-filter {
+  padding: 8px 0 4px;
+}
+
+.provider-filter .provider-tile {
+  width: 84px;
+}
+
+.provider-filter .provider-tile-logo {
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+}
+
+.provider-tile--all .provider-tile-logo {
+  background: rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #fff;
+}
+
+.provider-tile--all .nav-icon {
+  width: 28px;
+  height: 28px;
+}
+
+/* A provider is chosen: the others step back so the choice reads at a glance. */
+.provider-row:has(.provider-tile.active:not(.provider-tile--all)) .provider-tile:not(.active) .provider-tile-logo {
+  opacity: 0.55;
+  filter: saturate(0.6);
+}
+
+.provider-row .provider-tile:not(.active):hover .provider-tile-logo {
+  opacity: 1;
+  filter: none;
+}
+
+.filter-rail {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 8px 0 0;
+}
+
+.filter-chip-row {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 4px;
+}
+
+.filter-chip-row::-webkit-scrollbar {
+  display: none;
+}
+
+.filter-chip {
+  flex: none;
+  padding: 12px 12px;
+}
+
+.grid-header {
+  padding: 24px 0 8px;
+}
+
+.grid-header h2 {
+  margin: 0;
+  font-size: clamp(20px, 2.4vw, 26px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.grid-header #resultCount {
+  margin-left: auto;
+}
+
+.poster-grid {
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 20px;
+}
+
+.movie-card .thumb {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+@media (max-width: 760px) {
+  .browse-hero {
+    padding-top: 96px;
+  }
+
+  .poster-grid {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
     gap: 12px;
   }
 
-  .browse-nav {
-    flex-wrap: wrap;
-  }
-
-  .browse-actions {
-    width: 100%;
-  }
-
-  .poster-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  .scroll-top-btn {
+    bottom: 96px;
   }
 }
 
-@media (max-width: 820px) {
-  .poster-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+@media (prefers-reduced-motion: reduce) {
+  .type-toggle.is-ready .type-toggle-indicator,
+  .browse-bg {
+    transition: none;
   }
 }
 
-@media (max-width: 620px) {
-  .poster-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+/* Never let the browser anchor scrolling to the loader or sentinel: when new cards are
+   appended above them it would keep the loader still and push the cards the reader was
+   looking at upward. The cards themselves stay the scroll anchor. */
+.load-indicator,
+.sentinel,
+.scroll-top-btn {
+  overflow-anchor: none;
 }

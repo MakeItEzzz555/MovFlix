@@ -61,6 +61,27 @@ const PLAY_SERVERS = {
         ? `https://www.2embed.cc/embed/tv/${id}/${season}/${episode}`
         : `https://www.2embed.cc/embed/${id}`,
   },
+  vidlink: {
+    label: 'VidLink',
+    buildUrl: ({ type, id, season, episode }) =>
+      type === 'tv'
+        ? `https://vidlink.pro/tv/${id}/${season}/${episode}`
+        : `https://vidlink.pro/movie/${id}`,
+  },
+  vidfast: {
+    label: 'VidFast',
+    buildUrl: ({ type, id, season, episode }) =>
+      type === 'tv'
+        ? `https://vidfast.vc/tv/${id}/${season}/${episode}`
+        : `https://vidfast.vc/movie/${id}`,
+  },
+  videasy: {
+    label: 'Videasy',
+    buildUrl: ({ type, id, season, episode }) =>
+      type === 'tv'
+        ? `https://player.videasy.net/tv/${id}/${season}/${episode}`
+        : `https://player.videasy.net/movie/${id}`,
+  },
 };
 
 const ICON_MUTE = '/movFlix/frontend/assets/icons/mute.png';
@@ -136,15 +157,15 @@ const findMovieById = (id) => {
   );
 };
 
-const platforms = [
-  { key: 'netflix', label: 'Netflix', color: '#e50914', logo: 'netflix-logo.png' },
-  { key: 'prime', label: 'Prime', color: '#00a8e1', logo: 'prime-logo.png' },
-  { key: 'max', label: 'Max', color: '#5a31f4', logo: 'HBO-Max-Logo.jpg' },
-  { key: 'disney', label: 'Disney+', color: '#1f80ff', logo: 'disney.png' },
-  { key: 'hulu', label: 'Hulu', color: '#1ce783', logo: 'Hulu-Emblem.jpg' },
-  { key: 'appletv', label: 'AppleTV', color: '#b3b8c2', logo: 'Apple-TV.jpg' },
-  { key: 'paramount', label: 'Paramount', color: '#0063ce', logo: 'Paramount-Plus-Logo.webp' },
-];
+// Provider list is shared with the browse pages (providers.js).
+const platforms = (window.MOVFLIX_PROVIDERS?.list || []).map((p) => ({
+  key: p.key,
+  label: p.short,
+  color: p.color,
+}));
+
+const HERO_SLIDES = 7; // featured titles the hero rotates through (one dot each)
+const HERO_INTERVAL = 15000;
 
 const TARGET_RAIL_COUNT = 10;
 
@@ -156,6 +177,9 @@ const els = {
   heroPlay: document.getElementById('hero-play'),
   heroTrailer: document.getElementById('hero-trailer'),
   heroEyebrow: document.getElementById('hero-eyebrow'),
+  heroDots: document.getElementById('heroDots'),
+  ambientBackdrop: document.getElementById('ambientBackdrop'),
+  providerRow: document.getElementById('providerRow'),
   genreChips: document.getElementById('genreChips'),
   topRatedRail: document.getElementById('topRatedRail'),
   topRatedSection: document.getElementById('top-rated'),
@@ -215,8 +239,19 @@ const init = () => {
   attachEvents();
   bindPrefetchOnIntent();
   bindTrailerMuteBtn();
+  bindHeroDots();
   maybeRestoreOverlayFromUrl();
+  renderProviderRow();
   fetchMovies();
+};
+
+// "Browse by Provider": each tile opens the browse page already filtered to that provider.
+const renderProviderRow = () => {
+  const api = window.MOVFLIX_PROVIDERS;
+  if (!els.providerRow || !api) return;
+  els.providerRow.innerHTML = api.list
+    .map((p) => api.tileHtml(p, { href: buildBrowseUrl({ kind: 'all', platform: p.key }), frontendBase: '.' }))
+    .join('');
 };
 
 const attachEvents = () => {
@@ -684,14 +719,14 @@ const apiUrl = (relPath) => new URL(relPath.replace(/^\//, ''), getProjectRoot()
 
 let platformRailArrowUpdater = null;
 
-const buildBrowseUrl = ({ kind = 'movie', platform = 'all', filter = 'popular', genre = '', q = '' }) => {
-  const base =
-    kind === 'tv'
-      ? './browse/TV-Series/index.html'
-      : './browse/Movies/index.html';
+const buildBrowseUrl = ({ kind = 'all', platform = 'all', filter = 'popular', genre = '', q = '' }) => {
+  const base = {
+    movie: './browse/Movies/index.html',
+    tv: './browse/TV-Series/index.html',
+  }[kind] || './browse/index.html';
   const url = new URL(base, document.baseURI);
-  url.searchParams.set('platform', platform);
-  url.searchParams.set('filter', filter);
+  if (platform && platform !== 'all') url.searchParams.set('platform', platform);
+  if (filter && filter !== 'popular') url.searchParams.set('filter', filter);
   if (genre) url.searchParams.set('genre', genre);
   if (q) url.searchParams.set('q', q);
   return url.toString();
@@ -848,7 +883,11 @@ const renderHero = (movie, isEmptySearch = false) => {
     return;
   }
 
-  els.hero.style.setProperty('--hero-image', `url('${movie.backdrop || movie.poster}')`);
+  const heroImage = `url('${movie.backdrop || movie.poster}')`;
+  els.hero.style.setProperty('--hero-image', heroImage);
+  // The page backdrop is a heavily blurred copy of the hero image (ambient light behind the rows).
+  if (els.ambientBackdrop) els.ambientBackdrop.style.setProperty('--hero-image', heroImage);
+  renderHeroDots();
   renderHeroTitle(movie);
   els.heroTagline.textContent = movie.tagline || movie.description || '';
   els.heroEyebrow.textContent = movie.isNew ? 'Fresh arrival' : 'Premiere pick';
@@ -900,9 +939,39 @@ const startHeroRotation = () => {
     if (!currentPool.length) return;
     if (state.isSearchActive) return;
 
-    state.heroIndex = (state.heroIndex + 1) % currentPool.length;
+    state.heroIndex = (state.heroIndex + 1) % Math.min(currentPool.length, HERO_SLIDES);
     renderHero(currentPool[state.heroIndex]);
-  }, 15000);
+  }, HERO_INTERVAL);
+};
+
+const renderHeroDots = () => {
+  if (!els.heroDots) return;
+  const count = state.isSearchActive ? 0 : Math.min(getHeroPool().length, HERO_SLIDES);
+  if (count < 2) {
+    els.heroDots.innerHTML = '';
+    return;
+  }
+  els.heroDots.style.setProperty('--hero-interval', `${HERO_INTERVAL}ms`);
+  els.heroDots.innerHTML = Array.from({ length: count }, (_, i) => {
+    const title = getHeroPool()[i]?.title || `Title ${i + 1}`;
+    const active = i === state.heroIndex;
+    return `<button type="button" class="hero-dot${active ? ' active' : ''}" role="tab" aria-selected="${active}" aria-label="${title.replace(/"/g, '&quot;')}" data-hero-index="${i}"><span></span></button>`;
+  }).join('');
+};
+
+const bindHeroDots = () => {
+  if (!els.heroDots) return;
+  els.heroDots.addEventListener('click', (e) => {
+    const dot = e.target.closest('[data-hero-index]');
+    if (!dot) return;
+    const index = Number(dot.dataset.heroIndex);
+    const pool = getHeroPool();
+    if (!pool[index] || index === state.heroIndex) return;
+    clearHeroRotation();
+    state.heroIndex = index;
+    renderHero(pool[index]);
+    startHeroRotation();
+  });
 };
 
 const clearHeroRotation = () => {
@@ -1007,7 +1076,7 @@ const renderPlatformRail = async () => {
   const applyRail = () => {
     const renderList = rail.items.slice(0, TARGET_RAIL_COUNT);
     const viewAllUrl = buildBrowseUrl({
-      kind: 'tv',
+      kind: 'all',
       platform: state.selectedPlatform,
       filter: 'popular',
     });

@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Browse | Sequel Movies</title>
+  <link rel="preconnect" href="https://image.tmdb.org">
+  <link rel="dns-prefetch" href="https://image.tmdb.org">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="./browse.css">
+</head>
+<body class="browse-page">
+  <!-- Animated WebGL gradient (animated-gradient.js). Its accent follows the selected provider. -->
+  <div class="browse-bg" id="browseBg" aria-hidden="true"><div class="browse-bg-scrim"></div></div>
+
+    <header class="site-nav" data-active="browse">
+      <a class="site-logo" href="../index.html" aria-label="Sequel Movies home">
+        <span class="brand-mark" aria-hidden="true">◎</span>
+        <span class="site-logo-text">Sequel Movies</span>
+      </a>
+      <nav class="nav-pill glass" aria-label="Primary">
+        <span class="nav-pill-indicator" aria-hidden="true"></span>
+        <a class="nav-pill-link" data-nav="home" href="../index.html"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
+        <a class="nav-pill-link" data-nav="movies" href="../browse/Movies/"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 7.5h4M3 12h18M3 16.5h4M17 7.5h4M17 16.5h4"/></svg><span>Movies</span></a>
+        <a class="nav-pill-link" data-nav="series" href="../browse/TV-Series/"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="m17 2-5 5-5-5"/></svg><span>Shows</span></a>
+        <a class="nav-pill-link" data-nav="browse" href="../browse/"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg><span>Browse</span></a>
+      </nav>
+      <label class="nav-search glass">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="browseSearch" type="search" placeholder="Search movies & shows" aria-label="Search movies and shows" autocomplete="off">
+      </label>
+    </header>
+
+  <main class="browse-shell">
+    <section class="browse-hero">
+      <p class="eyebrow">Browse</p>
+      <h1 class="browse-heading" data-page-title>Everything to watch</h1>
+      <p class="browse-subtitle" data-page-subtitle>Movies and shows in one place. Pick a provider, a mood, or just search.</p>
+      <div class="type-toggle glass" id="typeToggle" role="radiogroup" aria-label="Show">
+        <span class="type-toggle-indicator" aria-hidden="true"></span>
+        <button type="button" role="radio" data-type="all">All</button>
+        <button type="button" role="radio" data-type="movie">Movies</button>
+        <button type="button" role="radio" data-type="tv">Shows</button>
+      </div>
+    </section>
+
+    <section class="provider-filter" aria-label="Filter by provider">
+      <div class="provider-row" id="platformTabs"></div>
+    </section>
+
+    <section class="filter-rail">
+      <div class="filter-chip-row" id="filterRail"></div>
+    </section>
+
+    <section class="grid-header">
+      <h2 id="platformHeading">Movies &amp; shows on all providers</h2>
+      <span id="resultCount" aria-live="polite"></span>
+      <span id="statusText"></span>
+    </section>
+
+    <section class="poster-grid" id="posterGrid"></section>
+
+    <div class="load-indicator hidden" id="loadMoreIndicator">
+      <span class="spinner"></span>
+      <span>Loading more titles...</span>
+    </div>
+
+    <div class="sentinel" id="scrollSentinel" aria-hidden="true"></div>
+  </main>
+
+  <button class="scroll-top-btn hidden" id="scrollTopBtn" aria-label="Back to top">↑</button>
+
+  <div class="detail-overlay hidden" id="detailOverlay">
+    <div class="overlay-body overlay-scroll">
+      <button class="overlay-back" id="overlayClose">← Back</button>
+      <div class="overlay-hero" id="overlayHero">
+        <button id="overlayTrailerMuteBtn" class="trailer-mute-btn" type="button" aria-label="Unmute trailer" aria-pressed="false"></button>
+        <div class="overlay-hero-backdrop" id="overlayHeroBackdrop" aria-hidden="true"></div>
+        <div class="overlay-hero-media" id="overlayHeroMedia" aria-hidden="true"></div>
+        <div class="overlay-meta-block overlay-hero-content">
+          <p class="eyebrow" id="overlayEyebrow">Now streaming</p>
+          <div id="overlayTitle" class="overlay-title-block">
+            <h2>Loading...</h2>
+          </div>
+          <div id="overlayMeta" class="card-hero-meta"></div>
+          <div id="overlayTags" class="card-hero-genres"></div>
+          <div class="overlay-actions card-hero-actions">
+            <a class="btn primary card-hero-btn card-hero-btn--play" id="overlayPlay" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>Play</a>
+            <button class="btn ghost card-hero-btn" id="overlayEpisodesBtn" type="button">Episodes</button>
+            <button class="btn ghost card-hero-btn" id="overlayCastBtn" type="button">Cast</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overlay-section" id="overlaySummarySection">
+        <div class="section-header">
+          <h3>Summary</h3>
+        </div>
+        <p class="overlay-summary" id="overlaySummary"></p>
+      </div>
+
+      <div class="overlay-section overlay-player-section" id="overlayPlayerSection">
+        <div class="section-header">
+          <h3>Now Playing</h3>
+        </div>
+        <div class="server-switch" id="serverSwitch">
+          <button type="button" class="server-btn active" data-server="vidsrc">VidSrc</button>
+          <button type="button" class="server-btn" data-server="autoembed">AutoEmbed</button>
+          <button type="button" class="server-btn" data-server="twoembed">2Embed</button>
+          <button type="button" class="server-btn" data-server="vidlink">VidLink</button>
+          <button type="button" class="server-btn" data-server="vidfast">VidFast</button>
+          <button type="button" class="server-btn" data-server="videasy">Videasy</button>
+        </div>
+        <div class="overlay-video">
+          <iframe id="overlayIframe" src="" allow="autoplay; fullscreen"></iframe>
+          <button class="overlay-iframe-play" id="overlayIframePlay">Play</button>
+          <button class="overlay-mute" id="overlayMute">
+            <img src="../assets/icons/mute.png" alt="Mute toggle">
+          </button>
+        </div>
+      </div>
+
+      <div class="overlay-section" id="overlayEpisodesSection">
+        <div class="section-header">
+          <h3>Episodes</h3>
+        </div>
+        <div class="episode-controls">
+          <select id="overlaySeasonSelect" class="episode-select">
+          </select>
+          <div class="episode-search">
+            <input id="overlayEpisodeSearch" type="text" placeholder="Search episode..." />
+          </div>
+          <button class="episode-sort" id="overlayEpisodeSort" type="button">Sort: Oldest → Newest</button>
+        </div>
+        <div id="overlayEpisodesList" class="episode-list"></div>
+      </div>
+
+      <div class="overlay-section" id="overlayCastSection">
+        <div class="section-header">
+          <h3>Casting</h3>
+        </div>
+        <div id="overlayCastList" class="cast-grid"></div>
+      </div>
+
+      <div class="overlay-section" id="overlaySimilarSection">
+        <div class="section-header">
+          <h3>You may also like</h3>
+        </div>
+        <div id="overlaySimilarList" class="similar-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.BROWSE_MODE = 'all';
+  </script>
+  <script src="../providers.js" defer></script>
+  <script src="../nav.js" defer></script>
+  <script src="../animated-gradient.js" defer></script>
+  <script src="../app.js" defer></script>
+  <script src="./browse.js" defer></script>
+</body>
+</html>

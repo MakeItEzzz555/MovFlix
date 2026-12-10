@@ -31,6 +31,10 @@ const PLATFORM_PROVIDERS = [
     'hulu' => '15',
     'appletv' => '350',
     'paramount' => '531|2303|2616',
+    'peacock' => '386|387',
+    'crunchyroll' => '283',
+    'starz' => '43',
+    'amc' => '526',
 ];
 
 /* ------------------------------------------------------------------ */
@@ -264,6 +268,9 @@ function tmdb_ttl(string $endpoint): int
     }
     if (str_starts_with($endpoint, '/search/')) {
         return 3600;
+    }
+    if (preg_match('#^/(movie|tv)/\d+/watch/providers$#', $endpoint)) {
+        return 12 * 3600; // availability changes slowly
     }
     return 1800; // discover / lists
 }

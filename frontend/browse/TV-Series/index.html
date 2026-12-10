@@ -3,53 +3,61 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Browse TV Series | movFlix</title>
+  <title>Browse Shows | Sequel Movies</title>
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="dns-prefetch" href="https://image.tmdb.org">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="/movFlix/frontend/styles.css">
+  <link rel="stylesheet" href="../../styles.css">
   <link rel="stylesheet" href="../browse.css">
 </head>
-<body>
-  <div class="browse-shell">
-    <header class="top-bar over-hero">
-      <div class="brand">
-        <span class="brand-mark">◎</span>
-        <div class="brand-copy">
-          <span class="brand-name">Sequel Movies</span>
-          <span class="brand-sub">Vision-first stories for bold watchers</span>
-        </div>
-      </div>
-      <nav class="nav-links">
-        <a class="nav-link home-link" data-nav-home>Home</a>
-        <a class="nav-link" data-nav-movies>Movies</a>
-        <a class="nav-link" data-nav-series>TV Series</a>
-        <a class="nav-link" href="/movFlix/frontend/index.html#top-rated">Top 10</a>
+<body class="browse-page">
+  <!-- Animated WebGL gradient (animated-gradient.js). Its accent follows the selected provider. -->
+  <div class="browse-bg" id="browseBg" aria-hidden="true"><div class="browse-bg-scrim"></div></div>
+
+    <header class="site-nav" data-active="series">
+      <a class="site-logo" href="../../index.html" aria-label="Sequel Movies home">
+        <span class="brand-mark" aria-hidden="true">◎</span>
+        <span class="site-logo-text">Sequel Movies</span>
+      </a>
+      <nav class="nav-pill glass" aria-label="Primary">
+        <span class="nav-pill-indicator" aria-hidden="true"></span>
+        <a class="nav-pill-link" data-nav="home" href="../../index.html"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
+        <a class="nav-pill-link" data-nav="movies" href="../../browse/Movies/"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 7.5h4M3 12h18M3 16.5h4M17 7.5h4M17 16.5h4"/></svg><span>Movies</span></a>
+        <a class="nav-pill-link" data-nav="series" href="../../browse/TV-Series/"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="m17 2-5 5-5-5"/></svg><span>Shows</span></a>
+        <a class="nav-pill-link" data-nav="browse" href="../../browse/"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg><span>Browse</span></a>
       </nav>
-      <div class="top-actions">
-        <div class="search">
-          <span class="search-icon">⌕</span>
-          <input id="browseSearch" type="search" placeholder="Search titles, moods, genres" aria-label="Search TV series">
-        </div>
-      </div>
+      <label class="nav-search glass">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="browseSearch" type="search" placeholder="Search movies & shows" aria-label="Search movies and shows" autocomplete="off">
+      </label>
     </header>
 
+  <main class="browse-shell">
     <section class="browse-hero">
-      <p class="eyebrow">Collection</p>
-      <h1 class="browse-heading" data-page-title>Browse TV Series</h1>
-      <p class="browse-subtitle" data-page-subtitle>Discover everything playing right now.</p>
+      <p class="eyebrow">Browse</p>
+      <h1 class="browse-heading" data-page-title>Everything to watch</h1>
+      <p class="browse-subtitle" data-page-subtitle>Movies and shows in one place. Pick a provider, a mood, or just search.</p>
+      <div class="type-toggle glass" id="typeToggle" role="radiogroup" aria-label="Show">
+        <span class="type-toggle-indicator" aria-hidden="true"></span>
+        <button type="button" role="radio" data-type="all">All</button>
+        <button type="button" role="radio" data-type="movie">Movies</button>
+        <button type="button" role="radio" data-type="tv">Shows</button>
+      </div>
+    </section>
+
+    <section class="provider-filter" aria-label="Filter by provider">
+      <div class="provider-row" id="platformTabs"></div>
     </section>
 
     <section class="filter-rail">
-      <div class="platform-row" id="platformTabs"></div>
       <div class="filter-chip-row" id="filterRail"></div>
     </section>
 
     <section class="grid-header">
-      <h1 id="platformHeading">Series on All Platforms</h1>
-      <span id="resultCount">0 series</span>
+      <h2 id="platformHeading">Movies &amp; shows on all providers</h2>
+      <span id="resultCount" aria-live="polite"></span>
       <span id="statusText"></span>
     </section>
 
@@ -61,7 +69,7 @@
     </div>
 
     <div class="sentinel" id="scrollSentinel" aria-hidden="true"></div>
-  </div>
+  </main>
 
   <button class="scroll-top-btn hidden" id="scrollTopBtn" aria-label="Back to top">↑</button>
 
@@ -102,12 +110,15 @@
           <button type="button" class="server-btn active" data-server="vidsrc">VidSrc</button>
           <button type="button" class="server-btn" data-server="autoembed">AutoEmbed</button>
           <button type="button" class="server-btn" data-server="twoembed">2Embed</button>
+          <button type="button" class="server-btn" data-server="vidlink">VidLink</button>
+          <button type="button" class="server-btn" data-server="vidfast">VidFast</button>
+          <button type="button" class="server-btn" data-server="videasy">Videasy</button>
         </div>
         <div class="overlay-video">
           <iframe id="overlayIframe" src="" allow="autoplay; fullscreen"></iframe>
           <button class="overlay-iframe-play" id="overlayIframePlay">Play</button>
           <button class="overlay-mute" id="overlayMute">
-            <img src="/movFlix/frontend/assets/icons/mute.png" alt="Mute toggle">
+            <img src="../../assets/icons/mute.png" alt="Mute toggle">
           </button>
         </div>
       </div>
@@ -146,6 +157,9 @@
   <script>
     window.BROWSE_MODE = 'tv';
   </script>
+  <script src="../../providers.js" defer></script>
+  <script src="../../nav.js" defer></script>
+  <script src="../../animated-gradient.js" defer></script>
   <script src="../../app.js" defer></script>
   <script src="../browse.js" defer></script>
 </body>
