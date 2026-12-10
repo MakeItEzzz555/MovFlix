@@ -7,7 +7,8 @@ declare(strict_types=1);
  * GET params:
  *   type      all | movie | tv            (default all)
  *   filter    popular | rating | top | recent | <genre slug>   (default popular)
- *   platform  all | netflix | prime | max | disney | hulu | appletv | paramount
+ *   platform  all | a key of PLATFORM_PROVIDERS (netflix, prime, max, disney, hulu, appletv,
+ *             paramount, peacock, crunchyroll, starz, amc)
  *   q         optional search text
  *   pageSize  1..48 (default 24)
  *   cursor    offset into the result list (default 0)
